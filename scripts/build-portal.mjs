@@ -38,6 +38,9 @@ await rm(output, {recursive:true,force:true});
 await mkdir(resolve(output,'oauth'),{recursive:true});
 await mkdir(resolve(output,'.well-known'),{recursive:true});
 await mkdir(resolve(output,'callback'),{recursive:true});
+await mkdir(resolve(output,'miauboxd'),{recursive:true});
+await writeFile(resolve(output,'miauboxd/abrir.html'), await readFile('oauth/miauboxd-share.html'));
+await writeFile(resolve(output,'miauboxd/share.js'), await readFile('oauth/miauboxd-share.js'));
 const assetlinks = JSON.parse(await readFile('oauth/assetlinks.json','utf8'));
 if (remediosEnabled) assetlinks.push({
   relation: ['delegate_permission/common.handle_all_urls'],
