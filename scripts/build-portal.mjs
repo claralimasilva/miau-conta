@@ -1,0 +1,44 @@
+import { readFile, writeFile, mkdir, rm } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { resolve } from 'node:path';
+
+const output = resolve('dist-conta');
+const enabled = process.env.MIAU_PORTAL_ENABLED === 'true';
+const sdkUrl = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.89.0/dist/umd/supabase.js';
+const configuredOrigin = process.env.MIAU_PORTAL_ORIGIN ?? '';
+const approvedDigest = process.env.MIAU_PORTAL_SDK_SHA384 ?? '';
+let origin = '';
+let sdk = null;
+if (enabled) {
+  const parsed = new URL(configuredOrigin);
+  if (parsed.protocol !== 'https:' || parsed.origin !== configuredOrigin ||
+      parsed.hostname.endsWith('.github.io') || parsed.hostname === 'github.io') {
+    throw new Error('A dedicated HTTPS origin is required');
+  }
+  if (!/^[A-Za-z0-9+/]{64}$/.test(approvedDigest)) {
+    throw new Error('An independently reviewed SHA-384 SDK digest is required');
+  }
+  const result = await fetch(sdkUrl, { redirect: 'error', signal: AbortSignal.timeout(20000) });
+  if (!result.ok) throw new Error('SDK download failed');
+  sdk = Buffer.from(await result.arrayBuffer());
+  if (sdk.length > 2_000_000 ||
+      createHash('sha384').update(sdk).digest('base64') !== approvedDigest) {
+    throw new Error('SDK integrity check failed');
+  }
+  origin = parsed.origin;
+}
+await rm(output, {recursive:true,force:true});
+await mkdir(resolve(output,'oauth'),{recursive:true});
+const html = await readFile('oauth/index.html','utf8');
+const js = await readFile('oauth/portal.js','utf8');
+const marker = "const trustedOrigin = '';";
+if (!js.includes(marker)) throw new Error('Missing deployment gate');
+const sdkTag = '<script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.89.0"></script>';
+if (!html.includes(sdkTag)) throw new Error('SDK reference changed; review build');
+const page = html.replace(sdkTag, enabled ? '<script defer src="supabase.js"></script>' : '')
+  .replace("script-src 'self' https://cdn.jsdelivr.net", "script-src 'self'");
+await writeFile(resolve(output,'oauth/index.html'),page);
+await writeFile(resolve(output,'oauth/portal.js'),js.replace(marker, 'const trustedOrigin = '+JSON.stringify(origin)+';'));
+if (sdk) await writeFile(resolve(output,'oauth/supabase.js'),sdk);
+await writeFile(resolve(output,'index.html'), '<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Conta Miau</title><p><a href="/oauth/">Acessar a Conta Miau</a></p></html>');
+console.log(enabled ? 'Portal build: reviewed SDK and configured origin.' : 'Portal build: authentication disabled.');
