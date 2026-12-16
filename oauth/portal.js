@@ -7,9 +7,11 @@
   const trustedOrigin = '';
   const consentEnabled = false;
   const remediosEnabled = false;
+  const miauboxdWebClient = '';
   const clients = new Map([
-    ['47128ba6-85fd-4eae-b1b3-fba54ce7138a', '/callback/miauboxd'],
-    ...(remediosEnabled ? [['f590cad9-3865-4b04-bd93-b539bae0d34f', '/callback/miau-remedios']] : []),
+    ['47128ba6-85fd-4eae-b1b3-fba54ce7138a', 'https://miau-conta.vercel.app/callback/miauboxd'],
+    ...(remediosEnabled ? [['f590cad9-3865-4b04-bd93-b539bae0d34f', 'https://miau-conta.vercel.app/callback/miau-remedios']] : []),
+    ...(miauboxdWebClient ? [[miauboxdWebClient, 'https://claralimasilva.github.io/Miauboxd/']] : []),
   ]);
   let approvedPath = null;
   const project = 'https://gpdlrimrskohvgcanuod.supabase.co';
@@ -39,9 +41,10 @@
     if (!result || typeof result.redirect_url !== 'string') throw Error('invalid_redirect');
     // Destination is returned by the Supabase authorization endpoint after client validation.
     const target = new URL(result.redirect_url);
-    if (target.origin !== 'https://miau-conta.vercel.app' ||
-        ![...clients.values()].includes(target.pathname) ||
-        (approvedPath !== null && target.pathname !== approvedPath) ||
+    const destination = target.origin + target.pathname;
+    if (target.protocol !== 'https:' ||
+        ![...clients.values()].includes(destination) ||
+        (approvedPath !== null && destination !== approvedPath) ||
         target.username || target.password || target.hash) throw Error('invalid_redirect');
     location.assign(target.href);
   }
