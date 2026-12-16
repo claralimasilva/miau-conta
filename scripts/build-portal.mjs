@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 
 const output = resolve('dist-conta');
 const enabled = process.env.MIAU_PORTAL_ENABLED === 'true';
+const consentEnabled = enabled && process.env.MIAU_PORTAL_CONSENT_ENABLED === 'true';
 const sdkUrl = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.89.0/dist/umd/supabase.js';
 const configuredOrigin = process.env.MIAU_PORTAL_ORIGIN ?? '';
 const approvedDigest = process.env.MIAU_PORTAL_SDK_SHA384 ?? '';
@@ -43,7 +44,9 @@ if (!html.includes(sdkTag)) throw new Error('SDK reference changed; review build
 const page = html.replace(sdkTag, enabled ? '<script defer src="supabase.js"></script>' : '')
   .replace("script-src 'self' https://cdn.jsdelivr.net", "script-src 'self'");
 await writeFile(resolve(output,'oauth/index.html'),page);
-await writeFile(resolve(output,'oauth/portal.js'),js.replace(marker, 'const trustedOrigin = '+JSON.stringify(origin)+';'));
+if (!js.includes('const consentEnabled = false;')) throw new Error('Missing consent gate');
+await writeFile(resolve(output,'oauth/portal.js'),js.replace(marker, 'const trustedOrigin = '+JSON.stringify(origin)+';')
+  .replace('const consentEnabled = false;', 'const consentEnabled = '+JSON.stringify(consentEnabled)+';'));
 if (sdk) await writeFile(resolve(output,'oauth/supabase.js'),sdk);
 // Preserve the existing confirmation/recovery page as the new Site URL fallback.
 // Extract its existing script for the stricter Vercel CSP; do not modify GitHub Pages.
