@@ -14,6 +14,7 @@ main{width:min(100%,440px);text-align:center}h1{color:var(--accent);margin:0;fon
 section{background:var(--card);border-radius:24px;padding:24px;margin:20px 0;box-shadow:0 8px 30px #824b6715;text-align:left}footer,.muted{color:var(--muted);font-size:.9rem}
 label{display:block;margin-top:12px;font-weight:600}input,button{font:inherit;width:100%;border-radius:12px;padding:12px;border:1px solid var(--border);background:var(--card);color:var(--fg)}button{cursor:pointer;margin-top:12px;font-weight:600}button.primary{background:var(--accent);color:var(--card);border:0}button:disabled{opacity:.55;cursor:default}button:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:3px}svg{width:95px}#status{min-height:1.5em} [hidden]{display:none!important}
 #grants{list-style:none;padding:0;margin:12px 0}#grants li{padding:14px;border:1px solid var(--border);border-radius:16px;margin:10px 0}#grants li p{margin:6px 0}#grants li button{margin-top:8px}#grants li strong{overflow-wrap:anywhere}
+#google{display:flex;align-items:center;justify-content:center;gap:10px}#google svg{width:20px;height:20px;flex:0 0 20px;background:#fff;border-radius:3px}
 </style>
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.89.0"></script>
 <script defer src="portal.js"></script>
@@ -23,7 +24,7 @@ label{display:block;margin-top:12px;font-weight:600}input,button{font:inherit;wi
 <h1>Conta Miau</h1><p class="muted">Uma conta, todos os seus aplicativos Miau.</p>
 <section><h2 id="heading">Acesso à Conta Miau</h2><p id="status" role="status" aria-live="polite">Preparando acesso seguro…</p>
 <div id="login" hidden>
-<button id="google" type="button">Continuar com Google</button>
+<button id="google" type="button"><svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true" focusable="false"><path fill="#4285F4" d="M43.61 24.46c0-1.39-.12-2.73-.35-4.02H24v7.61h11a9.4 9.4 0 0 1-4.08 6.17v5.13h6.61c3.86-3.55 6.08-8.78 6.08-14.89z"/><path fill="#34A853" d="M24 44c5.51 0 10.13-1.83 13.51-4.65l-6.59-5.13c-1.83 1.23-4.17 1.97-6.92 1.97-5.32 0-9.84-3.59-11.45-8.43H5.73v5.29A20 20 0 0 0 24 44z"/><path fill="#FBBC05" d="M12.55 27.76a12.02 12.02 0 0 1 0-7.52v-5.29H5.73a20 20 0 0 0 0 18.1z"/><path fill="#EA4335" d="M24 11.81c3.01 0 5.69 1.03 7.81 3.05l5.85-5.85A19.22 19.22 0 0 0 24 4 20 20 0 0 0 5.73 14.95l6.82 5.29C14.16 15.4 18.68 11.81 24 11.81z"/></svg><span>Continuar com Google</span></button>
 <p class="muted">ou entre com seu e-mail</p>
 <form id="form"><label for="email">E-mail</label><input id="email" type="email" autocomplete="email" required>
 <label for="password">Senha</label><input id="password" type="password" autocomplete="current-password" required>
