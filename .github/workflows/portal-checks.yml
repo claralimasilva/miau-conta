@@ -19,7 +19,7 @@ jobs:
         with:
           node-version: '24'
       - run: node --check oauth/portal.js
-      - run: node --test oauth/portal.test.mjs
+      - run: node --test oauth/portal.test.mjs oauth/miauboxd-share.test.mjs
 
       - run: node scripts/build-portal.mjs
       - run: test -f dist-conta/oauth/index.html && test ! -f dist-conta/oauth/supabase.js && grep -F "const trustedOrigin = \"\";" dist-conta/oauth/portal.js
