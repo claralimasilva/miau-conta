@@ -8,6 +8,11 @@ const consentEnabled = enabled && process.env.MIAU_PORTAL_CONSENT_ENABLED === 't
 const remediosRequested = process.env.MIAU_PORTAL_REMEDIOS_ENABLED === 'true';
 const remediosFingerprint = (process.env.MIAU_REMEDIOS_CERT_SHA256 ?? '').toUpperCase();
 const remediosEnabled = consentEnabled && remediosRequested;
+const webRequested = process.env.MIAU_PORTAL_MIAUBOXD_WEB_ENABLED === 'true';
+const webClient = process.env.MIAU_MIAUBOXD_WEB_CLIENT_ID ?? '';
+if (webRequested && (!consentEnabled || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(webClient) || ['47128ba6-85fd-4eae-b1b3-fba54ce7138a','f590cad9-3865-4b04-bd93-b539bae0d34f'].includes(webClient.toLowerCase()))) {
+  throw new Error('Miauboxd Web requires approved consent and a separate public client');
+}
 if (remediosRequested && (!consentEnabled || !/^(?:[0-9A-F]{2}:){31}[0-9A-F]{2}$/.test(remediosFingerprint))) {
   throw new Error('Remédios requires approved consent and verified signing certificate');
 }
@@ -67,7 +72,8 @@ if (!js.includes('const remediosEnabled = false;')) throw new Error('Missing Rem
 if (!js.includes('const consentEnabled = false;')) throw new Error('Missing consent gate');
 await writeFile(resolve(output,'oauth/portal.js'),js.replace(marker, 'const trustedOrigin = '+JSON.stringify(origin)+';')
   .replace('const consentEnabled = false;', 'const consentEnabled = '+JSON.stringify(consentEnabled)+';')
-  .replace('const remediosEnabled = false;', 'const remediosEnabled = '+JSON.stringify(remediosEnabled)+';'));
+  .replace('const remediosEnabled = false;', 'const remediosEnabled = '+JSON.stringify(remediosEnabled)+';')
+  .replace("const miauboxdWebClient = '';", 'const miauboxdWebClient = '+JSON.stringify(webRequested ? webClient : '')+';'));
 if (sdk) await writeFile(resolve(output,'oauth/supabase.js'),sdk);
 // Preserve the existing confirmation/recovery page as the new Site URL fallback.
 // Extract its existing script for the stricter Vercel CSP; do not modify GitHub Pages.
