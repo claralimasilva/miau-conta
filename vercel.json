@@ -31,6 +31,21 @@
           "value": "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src https://gpdlrimrskohvgcanuod.supabase.co; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'"
         }
       ]
+    },
+    {
+      "source": "/.well-known/assetlinks.json",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/json"
+        }
+      ]
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/callback/miauboxd",
+      "destination": "/callback/miauboxd.html"
     }
   ]
 }

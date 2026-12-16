@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.clara.miauboxd",
+      "sha256_cert_fingerprints": [
+        "59:10:F0:7A:50:54:53:5E:C7:E2:14:2F:E7:3B:3E:33:04:84:2E:4E:7C:96:D5:F3:05:19:37:A0:3B:70:07:B5"
+      ]
+    }
+  }
+]

@@ -29,6 +29,11 @@ if (enabled) {
 }
 await rm(output, {recursive:true,force:true});
 await mkdir(resolve(output,'oauth'),{recursive:true});
+await mkdir(resolve(output,'.well-known'),{recursive:true});
+await mkdir(resolve(output,'callback'),{recursive:true});
+await writeFile(resolve(output,'.well-known/assetlinks.json'), await readFile('oauth/assetlinks.json'));
+await writeFile(resolve(output,'callback/miauboxd.html'), await readFile('oauth/android-return.html'));
+await writeFile(resolve(output,'callback/clear.js'), await readFile('oauth/clear-callback.js'));
 const html = await readFile('oauth/index.html','utf8');
 const js = await readFile('oauth/portal.js','utf8');
 const marker = "const trustedOrigin = '';";
