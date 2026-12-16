@@ -146,3 +146,22 @@ test('disabled Remédios rejects even an automatic return', async () => {
   await h.settle();
   assert.deepEqual(h.calls,['details:test-auth']);
 });
+
+const webClient = '11111111-2222-4333-8444-555555555555';
+const webDetails = {...pilotDetails,client:{id:webClient,name:'Miauboxd Web'}};
+const webReturn = 'https://claralimasilva.github.io/Miauboxd/?code=synthetic&state=synthetic';
+test('Miauboxd Web is denied by default and uses only its registered return URL when enabled', async () => {
+  const disabled = harness({authorizationId:'test-auth',consentEnabled:true,details:{redirect_url:webReturn}});
+  await disabled.settle();
+  assert.deepEqual(disabled.calls,['details:test-auth']);
+  const enabled = harness({authorizationId:'test-auth',consentEnabled:true,webClient,details:webDetails,decision:{redirect_url:webReturn}});
+  await enabled.settle();
+  enabled.byId('approve').listeners.click();
+  await enabled.settle();
+  assert.deepEqual(enabled.calls,['details:test-auth','approve:test-auth',webReturn]);
+  const wrong = harness({authorizationId:'test-auth',consentEnabled:true,webClient,details:webDetails,decision:{redirect_url:'https://claralimasilva.github.io/other/?code=synthetic'}});
+  await wrong.settle();
+  wrong.byId('approve').listeners.click();
+  await wrong.settle();
+  assert.deepEqual(wrong.calls,['details:test-auth','approve:test-auth']);
+});
