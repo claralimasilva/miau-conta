@@ -50,6 +50,10 @@
     {
       "source": "/callback/miau-remedios",
       "destination": "/callback/miau-remedios.html"
+    },
+    {
+      "source": "/miauboxd/abrir",
+      "destination": "/miauboxd/abrir.html"
     }
   ]
 }
