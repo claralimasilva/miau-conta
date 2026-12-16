@@ -6,7 +6,7 @@ import { test } from 'node:test';
 const source = readFileSync(new URL('./portal.js', import.meta.url), 'utf8');
 const origin = 'https://conta.example.test';
 
-function harness({enabled = true, grants = [], revokeError = null, listError = null} = {}) {
+function harness({enabled = true, grants = [], revokeError = null, listError = null, authorizationId = '', consentEnabled = false, details = null, decision = null} = {}) {
   const elements = new Map();
   const calls = [];
   class Element {
@@ -25,6 +25,9 @@ function harness({enabled = true, grants = [], revokeError = null, listError = n
     getUser: async () => ({data:{user:{id:'user-1',email:'a@example.test'}},error:null}),
     signOut: async () => { auth.getUser = async () => ({data:{user:null},error:null}); return {error:null}; },
     oauth:{
+      getAuthorizationDetails: async id => { calls.push('details:'+id); return {data:details,error:null}; },
+      approveAuthorization: async id => { calls.push('approve:'+id); return {data:decision,error:null}; },
+      denyAuthorization: async id => { calls.push('deny:'+id); return {data:decision,error:null}; },
       listGrants: async () => ({data:grants,error:listError}),
       revokeGrant: async options => {
         calls.push(options.clientId);
@@ -35,11 +38,11 @@ function harness({enabled = true, grants = [], revokeError = null, listError = n
   };
   const context = {
     URL, URLSearchParams, Date,
-    location:{origin,pathname:'/oauth/',protocol:'https:',search:''},
+    location:{origin,pathname:'/oauth/',protocol:'https:',search:authorizationId ? '?authorization_id='+authorizationId : '',assign:url=>calls.push(url)},
     document:{getElementById:byId,createElement:() => new Element(),querySelectorAll:() => []},
     window:{supabase:{createClient:() => ({auth})},confirm:() => true}
   };
-  vm.runInNewContext(enabled ? source.replace("const trustedOrigin = '';", "const trustedOrigin = '"+origin+"';") : source, context);
+  vm.runInNewContext(enabled ? source.replace("const trustedOrigin = '';", "const trustedOrigin = '"+origin+"';").replace('const consentEnabled = false;', 'const consentEnabled = '+consentEnabled+';') : source, context);
   const settle = () => new Promise(resolve => setImmediate(resolve));
   return {byId,calls,settle};
 }
@@ -84,4 +87,33 @@ test('sign out clears visible grant data', async () => {
   await h.settle();
   assert.equal(h.byId('grants').children.length,0);
   assert.equal(h.byId('account').hidden,true);
+});
+
+const pilotClient = '47128ba6-85fd-4eae-b1b3-fba54ce7138a';
+const pilotDetails = {authorization_id:'test-auth',user:{id:'user-1'},client:{id:pilotClient,name:'Miauboxd'},scope:'openid email profile'};
+test('identity-only pilot never retrieves or approves an app authorization', async () => {
+  const h=harness({authorizationId:'test-auth'});
+  await h.settle();
+  h.byId('approve').listeners.click();
+  await h.settle();
+  assert.deepEqual(h.calls,[]);
+  assert.match(h.byId('status').textContent,/em validação/);
+  assert.equal(h.byId('consent').hidden,true);
+});
+test('consent gate accepts only the registered pilot client', async () => {
+  const h=harness({authorizationId:'test-auth',consentEnabled:true,details:pilotDetails,decision:{redirect_url:'https://miau-conta.vercel.app/callback/miauboxd?code=synthetic&state=synthetic'}});
+  await h.settle();
+  assert.equal(h.byId('consent').hidden,false);
+  h.byId('approve').listeners.click();
+  await h.settle();
+  assert.deepEqual(h.calls,['details:test-auth','approve:test-auth','https://miau-conta.vercel.app/callback/miauboxd?code=synthetic&state=synthetic']);
+});
+test('rejects an unexpected authorization client or return target', async () => {
+  const a=harness({authorizationId:'test-auth',consentEnabled:true,details:{...pilotDetails,client:{id:'another-app'}}});
+  await a.settle();
+  assert.match(a.byId('status').textContent,/Não foi possível concluir/);
+  const b=harness({authorizationId:'test-auth',consentEnabled:true,details:{redirect_url:'https://evil.example.test/callback?code=synthetic'}});
+  await b.settle();
+  assert.deepEqual(b.calls,['details:test-auth']);
+  assert.match(b.byId('status').textContent,/Não foi possível concluir/);
 });
