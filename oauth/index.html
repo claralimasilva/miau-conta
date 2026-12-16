@@ -13,6 +13,7 @@
 main{width:min(100%,440px);text-align:center}h1{color:var(--accent);margin:0;font-size:2rem}h2{font-size:1.25rem}p{margin:12px 0;overflow-wrap:anywhere}
 section{background:var(--card);border-radius:24px;padding:24px;margin:20px 0;box-shadow:0 8px 30px #824b6715;text-align:left}footer,.muted{color:var(--muted);font-size:.9rem}
 label{display:block;margin-top:12px;font-weight:600}input,button{font:inherit;width:100%;border-radius:12px;padding:12px;border:1px solid var(--border);background:var(--card);color:var(--fg)}button{cursor:pointer;margin-top:12px;font-weight:600}button.primary{background:var(--accent);color:var(--card);border:0}button:disabled{opacity:.55;cursor:default}button:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:3px}svg{width:95px}#status{min-height:1.5em} [hidden]{display:none!important}
+#grants{list-style:none;padding:0;margin:12px 0}#grants li{padding:14px;border:1px solid var(--border);border-radius:16px;margin:10px 0}#grants li p{margin:6px 0}#grants li button{margin-top:8px}#grants li strong{overflow-wrap:anywhere}
 </style>
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.89.0"></script>
 <script defer src="portal.js"></script>
@@ -30,6 +31,14 @@ label{display:block;margin-top:12px;font-weight:600}input,button{font:inherit;wi
 </div>
 <form id="verification" hidden><p>Digite o código de confirmação enviado ao seu e-mail.</p><label for="otp">Código</label><input id="otp" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,10}" required><button class="primary" type="submit">Confirmar e entrar</button><button id="resend" type="button">Reenviar código</button><button id="back" type="button">Voltar</button></form>
 <div id="consent" hidden><p id="client"></p><p id="redirect" class="muted"></p><p id="scope"></p><button id="approve" class="primary" type="button">Autorizar acesso</button><button id="deny" type="button">Não autorizar</button></div>
-<div id="account" hidden><p id="identity"></p><button id="logout" type="button">Sair neste navegador</button></div>
+<div id="account" hidden>
+<p id="identity"></p>
+<h3>Aplicativos autorizados</h3>
+<p class="muted">Gerencie os aplicativos conectados à sua Conta Miau. Revogar acesso não apaga seus backups nem sua conta.</p>
+<p id="grants-status" role="status" aria-live="polite"></p>
+<ul id="grants" aria-label="Aplicativos autorizados"></ul>
+<button id="refresh-grants" type="button">Atualizar aplicativos</button>
+<button id="logout" type="button">Sair neste navegador</button>
+</div>
 </section><footer>Miau Apps · Desenvolvido por Clara Cavalcante</footer>
 <noscript>Ative o JavaScript para usar a Conta Miau.</noscript></main></body></html>
