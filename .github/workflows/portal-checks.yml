@@ -26,3 +26,9 @@ jobs:
           node --check dist-conta/callback/clear.js
           test -f dist-conta/callback/miauboxd.html
           node -e 'const a=require("./dist-conta/.well-known/assetlinks.json"); if(a.length!==1 || a[0].target.package_name!=="com.clara.miauboxd" || !/^(?:[0-9A-F]{2}:){31}[0-9A-F]{2}$/.test(a[0].target.sha256_cert_fingerprints[0])) process.exit(1)'
+      - run: |
+          node --check dist-conta/email-return.js
+          grep -F 'src="/email-return.js"' dist-conta/index.html
+          grep -F 'Recuperação de senha' dist-conta/email-return.js
+          grep -F 'Confirmação recebida' dist-conta/email-return.js
+          node --test oauth/email-return.test.mjs
