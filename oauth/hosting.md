@@ -19,3 +19,6 @@ A conexão disponível não oferece ferramenta para configurar OAuth Server ou r
 5. Configurar MIAU_OAUTH_CLIENT_ID e MIAU_OAUTH_REDIRECT no build Android e MIAU_OAUTH_ANDROID_REDIRECT no bootstrap; habilitar somente após verificação final. Não guardar segredos no GitHub.
 
 O projeto Vercel ainda não foi criado: a conta conectada apresentou uma equipe sem vínculo Miau confirmado. Não foi feita publicação nem alteração do Supabase em produção.
+
+## Miau Remédios
+Cliente público registrado: f590cad9-3865-4b04-bd93-b539bae0d34f, callback https://miau-conta.vercel.app/callback/miau-remedios. O portal preserva o gate geral e exige MIAU_PORTAL_REMEDIOS_ENABLED=true e MIAU_REMEDIOS_CERT_SHA256 (32 bytes hexadecimais separados por dois-pontos) para aceitar o novo cliente e publicar sua associação Android. O package é com.example.remedios_da_clara. Conferir SHA-256 do APK assinado real; não copiar o do Miauboxd. Deixar ambas as variáveis ausentes até validar isolamento, App Links e consentimento. Não habilitar por este PR.

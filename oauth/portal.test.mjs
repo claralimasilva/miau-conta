@@ -6,7 +6,7 @@ import { test } from 'node:test';
 const source = readFileSync(new URL('./portal.js', import.meta.url), 'utf8');
 const origin = 'https://conta.example.test';
 
-function harness({enabled = true, grants = [], revokeError = null, listError = null, authorizationId = '', consentEnabled = false, details = null, decision = null} = {}) {
+function harness({enabled = true, grants = [], revokeError = null, listError = null, authorizationId = '', consentEnabled = false, remediosEnabled = false, details = null, decision = null} = {}) {
   const elements = new Map();
   const calls = [];
   class Element {
@@ -42,7 +42,7 @@ function harness({enabled = true, grants = [], revokeError = null, listError = n
     document:{getElementById:byId,createElement:() => new Element(),querySelectorAll:() => []},
     window:{supabase:{createClient:() => ({auth})},confirm:() => true}
   };
-  vm.runInNewContext(enabled ? source.replace("const trustedOrigin = '';", "const trustedOrigin = '"+origin+"';").replace('const consentEnabled = false;', 'const consentEnabled = '+consentEnabled+';') : source, context);
+  vm.runInNewContext(enabled ? source.replace("const trustedOrigin = '';", "const trustedOrigin = '"+origin+"';").replace('const consentEnabled = false;', 'const consentEnabled = '+consentEnabled+';').replace('const remediosEnabled = false;', 'const remediosEnabled = '+remediosEnabled+';') : source, context);
   const settle = () => new Promise(resolve => setImmediate(resolve));
   return {byId,calls,settle};
 }
@@ -116,4 +116,33 @@ test('rejects an unexpected authorization client or return target', async () => 
   await b.settle();
   assert.deepEqual(b.calls,['details:test-auth']);
   assert.match(b.byId('status').textContent,/Não foi possível concluir/);
+});
+
+const remediosDetails = {...pilotDetails,client:{id:'f590cad9-3865-4b04-bd93-b539bae0d34f',name:'Miau Remédios'}};
+const remediosReturn = 'https://miau-conta.vercel.app/callback/miau-remedios?code=synthetic&state=synthetic';
+test('Remédios is denied by default, even when Miauboxd consent is enabled', async () => {
+  const h = harness({authorizationId:'test-auth',consentEnabled:true,details:remediosDetails});
+  await h.settle();
+  h.byId('approve').listeners.click();
+  await h.settle();
+  assert.deepEqual(h.calls,['details:test-auth']);
+  assert.match(h.byId('status').textContent,/Não foi possível concluir/);
+});
+test('Remédios uses only its registered return path when enabled', async () => {
+  const h = harness({authorizationId:'test-auth',consentEnabled:true,remediosEnabled:true,details:remediosDetails,decision:{redirect_url:remediosReturn}});
+  await h.settle();
+  h.byId('approve').listeners.click();
+  await h.settle();
+  assert.deepEqual(h.calls,['details:test-auth','approve:test-auth',remediosReturn]);
+  const wrong = harness({authorizationId:'test-auth',consentEnabled:true,remediosEnabled:true,details:remediosDetails,decision:{redirect_url:'https://miau-conta.vercel.app/callback/miauboxd?code=synthetic'}});
+  await wrong.settle();
+  wrong.byId('approve').listeners.click();
+  await wrong.settle();
+  assert.deepEqual(wrong.calls,['details:test-auth','approve:test-auth']);
+  assert.match(wrong.byId('status').textContent,/Não foi possível concluir/);
+});
+test('disabled Remédios rejects even an automatic return', async () => {
+  const h = harness({authorizationId:'test-auth',consentEnabled:true,details:{redirect_url:remediosReturn}});
+  await h.settle();
+  assert.deepEqual(h.calls,['details:test-auth']);
 });

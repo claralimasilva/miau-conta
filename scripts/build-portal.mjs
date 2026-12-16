@@ -5,6 +5,12 @@ import { resolve } from 'node:path';
 const output = resolve('dist-conta');
 const enabled = process.env.MIAU_PORTAL_ENABLED === 'true';
 const consentEnabled = enabled && process.env.MIAU_PORTAL_CONSENT_ENABLED === 'true';
+const remediosRequested = process.env.MIAU_PORTAL_REMEDIOS_ENABLED === 'true';
+const remediosFingerprint = (process.env.MIAU_REMEDIOS_CERT_SHA256 ?? '').toUpperCase();
+const remediosEnabled = consentEnabled && remediosRequested;
+if (remediosRequested && (!consentEnabled || !/^(?:[0-9A-F]{2}:){31}[0-9A-F]{2}$/.test(remediosFingerprint))) {
+  throw new Error('Remédios requires approved consent and verified signing certificate');
+}
 const sdkUrl = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.89.0/dist/umd/supabase.js';
 const configuredOrigin = process.env.MIAU_PORTAL_ORIGIN ?? '';
 const approvedDigest = process.env.MIAU_PORTAL_SDK_SHA384 ?? '';
@@ -32,8 +38,18 @@ await rm(output, {recursive:true,force:true});
 await mkdir(resolve(output,'oauth'),{recursive:true});
 await mkdir(resolve(output,'.well-known'),{recursive:true});
 await mkdir(resolve(output,'callback'),{recursive:true});
-await writeFile(resolve(output,'.well-known/assetlinks.json'), await readFile('oauth/assetlinks.json'));
+const assetlinks = JSON.parse(await readFile('oauth/assetlinks.json','utf8'));
+if (remediosEnabled) assetlinks.push({
+  relation: ['delegate_permission/common.handle_all_urls'],
+  target: {
+    namespace: 'android_app',
+    package_name: 'com.example.remedios_da_clara',
+    sha256_cert_fingerprints: [remediosFingerprint],
+  },
+});
+await writeFile(resolve(output,'.well-known/assetlinks.json'), JSON.stringify(assetlinks,null,2)+'\n');
 await writeFile(resolve(output,'callback/miauboxd.html'), await readFile('oauth/android-return.html'));
+await writeFile(resolve(output,'callback/miau-remedios.html'), await readFile('oauth/remedios-return.html'));
 await writeFile(resolve(output,'callback/clear.js'), await readFile('oauth/clear-callback.js'));
 const html = await readFile('oauth/index.html','utf8');
 const js = await readFile('oauth/portal.js','utf8');
@@ -44,9 +60,11 @@ if (!html.includes(sdkTag)) throw new Error('SDK reference changed; review build
 const page = html.replace(sdkTag, enabled ? '<script defer src="supabase.js"></script>' : '')
   .replace("script-src 'self' https://cdn.jsdelivr.net", "script-src 'self'");
 await writeFile(resolve(output,'oauth/index.html'),page);
+if (!js.includes('const remediosEnabled = false;')) throw new Error('Missing Remédios deployment gate');
 if (!js.includes('const consentEnabled = false;')) throw new Error('Missing consent gate');
 await writeFile(resolve(output,'oauth/portal.js'),js.replace(marker, 'const trustedOrigin = '+JSON.stringify(origin)+';')
-  .replace('const consentEnabled = false;', 'const consentEnabled = '+JSON.stringify(consentEnabled)+';'));
+  .replace('const consentEnabled = false;', 'const consentEnabled = '+JSON.stringify(consentEnabled)+';')
+  .replace('const remediosEnabled = false;', 'const remediosEnabled = '+JSON.stringify(remediosEnabled)+';'));
 if (sdk) await writeFile(resolve(output,'oauth/supabase.js'),sdk);
 // Preserve the existing confirmation/recovery page as the new Site URL fallback.
 // Extract its existing script for the stricter Vercel CSP; do not modify GitHub Pages.

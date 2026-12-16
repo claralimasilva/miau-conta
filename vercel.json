@@ -46,6 +46,10 @@
     {
       "source": "/callback/miauboxd",
       "destination": "/callback/miauboxd.html"
+    },
+    {
+      "source": "/callback/miau-remedios",
+      "destination": "/callback/miau-remedios.html"
     }
   ]
 }

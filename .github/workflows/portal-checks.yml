@@ -26,6 +26,8 @@ jobs:
       - run: |
           node --check dist-conta/callback/clear.js
           test -f dist-conta/callback/miauboxd.html
+          test -f dist-conta/callback/miau-remedios.html
+          grep -F 'const remediosEnabled = false;' dist-conta/oauth/portal.js
           node -e 'const a=require("./dist-conta/.well-known/assetlinks.json"); if(a.length!==1 || a[0].target.package_name!=="com.clara.miauboxd" || !/^(?:[0-9A-F]{2}:){31}[0-9A-F]{2}$/.test(a[0].target.sha256_cert_fingerprints[0])) process.exit(1)'
       - run: |
           node --check dist-conta/email-return.js
