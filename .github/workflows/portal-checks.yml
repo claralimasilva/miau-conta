@@ -22,3 +22,7 @@ jobs:
 
       - run: node scripts/build-portal.mjs
       - run: test -f dist-conta/oauth/index.html && test ! -f dist-conta/oauth/supabase.js && grep -F "const trustedOrigin = \"\";" dist-conta/oauth/portal.js
+      - run: |
+          node --check dist-conta/callback/clear.js
+          test -f dist-conta/callback/miauboxd.html
+          node -e 'const a=require("./dist-conta/.well-known/assetlinks.json"); if(a.length!==1 || a[0].target.package_name!=="com.clara.miauboxd" || !/^(?:[0-9A-F]{2}:){31}[0-9A-F]{2}$/.test(a[0].target.sha256_cert_fingerprints[0])) process.exit(1)'
