@@ -32,7 +32,7 @@
     if (!result || typeof result.redirect_url !== 'string') throw Error('invalid_redirect');
     // Destination is returned by the Supabase authorization endpoint after client validation.
     const target = new URL(result.redirect_url);
-    if (['javascript:', 'data:', 'file:', 'http:'].includes(target.protocol)) throw Error('invalid_redirect');
+    if (target.protocol !== 'https:' || target.username || target.password) throw Error('invalid_redirect');
     location.assign(target.href);
   }
   async function run(action) {
@@ -43,7 +43,66 @@
     catch (_) { status('Não foi possível concluir. Confira os dados ou tente novamente.'); }
     finally { busy = false; document.querySelectorAll('button').forEach(b => b.disabled = false); }
   }
+  const scopeNames = {email:'E-mail', profile:'Perfil', openid:'Identidade', phone:'Telefone'};
+  function clearGrants() {
+    byId('grants').replaceChildren();
+    byId('grants-status').textContent = '';
+  }
+  async function loadGrants() {
+    clearGrants();
+    byId('grants-status').textContent = 'Carregando aplicativos…';
+    const {data, error} = await auth.oauth.listGrants();
+    if (error || !Array.isArray(data)) {
+      byId('grants-status').textContent = 'Não foi possível carregar os aplicativos. Tente atualizar.';
+      return;
+    }
+    const rows = [];
+    const seen = new Set();
+    for (const grant of data) {
+      // Shape from the pinned supabase-js 2.89.0 OAuthGrant type.
+      const clientId = grant?.client?.id;
+      if (typeof clientId !== 'string' || !clientId || seen.has(clientId)) continue;
+      seen.add(clientId);
+      const name = typeof grant.client.name === 'string' && grant.client.name
+        ? grant.client.name : 'Aplicativo sem nome';
+      const item = document.createElement('li');
+      const title = document.createElement('strong');
+      title.textContent = name;
+      const scope = document.createElement('p');
+      scope.className = 'muted';
+      const scopes = Array.isArray(grant.scopes)
+        ? grant.scopes.filter(s => typeof s === 'string').map(s => scopeNames[s] || s) : [];
+      scope.textContent = 'Permissões: ' + (scopes.join(', ') || 'Não informadas');
+      const date = document.createElement('p');
+      date.className = 'muted';
+      const granted = new Date(grant.granted_at);
+      date.textContent = Number.isFinite(granted.getTime())
+        ? 'Autorizado em ' + granted.toLocaleDateString('pt-BR') : 'Data não informada';
+      const revoke = document.createElement('button');
+      revoke.type = 'button';
+      revoke.textContent = 'Revogar acesso';
+      revoke.setAttribute('aria-label', 'Revogar acesso de ' + name);
+      revoke.addEventListener('click', () => {
+        if (busy || !window.confirm('Revogar o acesso de ' + name + '? Será necessário autorizar novamente. Seus backups permanecem na nuvem.')) return;
+        run(async () => {
+          const {error: revokeError} = await auth.oauth.revokeGrant({clientId});
+          if (revokeError) {
+            byId('grants-status').textContent = 'Não foi possível revogar. Tente novamente.';
+            return;
+          }
+          await loadGrants();
+          status('Acesso revogado. Tokens de acesso já emitidos podem continuar válidos até expirarem.');
+        });
+      });
+      item.append(title, scope, date, revoke);
+      rows.push(item);
+    }
+    byId('grants').replaceChildren(...rows);
+    byId('grants-status').textContent = rows.length
+      ? rows.length + ' aplicativo(s) autorizado(s).' : 'Nenhum aplicativo autorizado.';
+  }
   async function render() {
+    clearGrants();
     const {data: {user}, error} = await auth.getUser();
     if (error && error.name !== 'AuthSessionMissingError') {
       status('Não foi possível verificar a sessão. Tente novamente.');
@@ -51,12 +110,13 @@
     }
     if (!user) { show('login'); status('Entre ou crie sua Conta Miau.'); return; }
     byId('identity').textContent = user.email || 'Conta autenticada';
-    if (!authorizationId) { show('account'); status('Você está na sua Conta Miau.'); return; }
+    if (!authorizationId) { show('account'); status('Você está na sua Conta Miau.'); await loadGrants(); return; }
     const {data, error: detailsError} = await auth.oauth.getAuthorizationDetails(authorizationId);
-    if (detailsError || !data) { show('account'); status('Solicitação inválida ou expirada. Volte ao aplicativo.'); return; }
-    if (!('authorization_id' in data)) { redirect(data); return; }
+    if (detailsError || !data) { show('account'); status('Solicitação inválida ou expirada. Volte ao aplicativo.'); await loadGrants(); return; }
+    if (typeof data.redirect_url === 'string') { redirect(data); return; }
+    if (data.authorization_id !== authorizationId || data.user?.id !== user.id) throw Error('invalid_authorization');
     byId('client').textContent = (data.client?.name || 'Aplicativo') + ' solicita acesso à sua Conta Miau.';
-    byId('redirect').textContent = 'Destino: ' + data.redirect_uri;
+    byId('redirect').textContent = typeof data.client?.uri === 'string' && data.client.uri ? 'Aplicativo: ' + data.client.uri : '';
     byId('scope').textContent = 'Permissões de identidade: ' + (data.scope || 'email') + '. Os dados dos apps seguem as políticas de acesso do servidor.';
     show('consent'); status('Conectada como ' + (user.email || 'Conta Miau') + '.');
   }
@@ -111,6 +171,7 @@
       redirect(data);
     }));
   }
+  byId('refresh-grants').addEventListener('click', () => run(loadGrants));
   byId('logout').addEventListener('click', () => run(async () => {
     const {error} = await auth.signOut({scope:'local'});
     if (error) throw error;
