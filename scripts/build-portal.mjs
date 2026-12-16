@@ -45,5 +45,15 @@ const page = html.replace(sdkTag, enabled ? '<script defer src="supabase.js"></s
 await writeFile(resolve(output,'oauth/index.html'),page);
 await writeFile(resolve(output,'oauth/portal.js'),js.replace(marker, 'const trustedOrigin = '+JSON.stringify(origin)+';'));
 if (sdk) await writeFile(resolve(output,'oauth/supabase.js'),sdk);
-await writeFile(resolve(output,'index.html'), '<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Conta Miau</title><p><a href="/oauth/">Acessar a Conta Miau</a></p></html>');
+// Preserve the existing confirmation/recovery page as the new Site URL fallback.
+// Extract its existing script for the stricter Vercel CSP; do not modify GitHub Pages.
+const legacy = await readFile('index.html','utf8');
+const scripts = [...legacy.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+if (scripts.length !== 1) throw new Error('Review legacy email return script');
+const legacyPage = legacy
+  .replace(scripts[0][0], '<script defer src="/email-return.js"></script>')
+  .replace("script-src 'unsafe-inline'", "script-src 'self'")
+  .replace('</section><footer>', '</section><p><a href="/oauth/">Acessar a Conta Miau</a></p><footer>');
+await writeFile(resolve(output,'index.html'),legacyPage);
+await writeFile(resolve(output,'email-return.js'),scripts[0][1]);
 console.log(enabled ? 'Portal build: reviewed SDK and configured origin.' : 'Portal build: authentication disabled.');
