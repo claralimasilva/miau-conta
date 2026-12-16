@@ -5,6 +5,7 @@
   // Deployment gate: set only after security review, using an isolated HTTPS origin.
   // Do not use a github.io origin shared with other project pages for production sessions.
   const trustedOrigin = '';
+  const consentEnabled = false;
   const project = 'https://gpdlrimrskohvgcanuod.supabase.co';
   const key = 'sb_publishable_s_rss8MaInl5RhnhbaltRQ_ey0oqBMM';
   const page = location.origin + location.pathname;
@@ -32,7 +33,9 @@
     if (!result || typeof result.redirect_url !== 'string') throw Error('invalid_redirect');
     // Destination is returned by the Supabase authorization endpoint after client validation.
     const target = new URL(result.redirect_url);
-    if (target.protocol !== 'https:' || target.username || target.password) throw Error('invalid_redirect');
+    if (target.origin !== 'https://miau-conta.vercel.app' ||
+        target.pathname !== '/callback/miauboxd' ||
+        target.username || target.password || target.hash) throw Error('invalid_redirect');
     location.assign(target.href);
   }
   async function run(action) {
@@ -111,10 +114,17 @@
     if (!user) { show('login'); status('Entre ou crie sua Conta Miau.'); return; }
     byId('identity').textContent = user.email || 'Conta autenticada';
     if (!authorizationId) { show('account'); status('Você está na sua Conta Miau.'); await loadGrants(); return; }
+    if (!consentEnabled) {
+      show('account');
+      status('Conta autenticada. A autorização de aplicativos está em validação.');
+      await loadGrants();
+      return;
+    }
     const {data, error: detailsError} = await auth.oauth.getAuthorizationDetails(authorizationId);
     if (detailsError || !data) { show('account'); status('Solicitação inválida ou expirada. Volte ao aplicativo.'); await loadGrants(); return; }
     if (typeof data.redirect_url === 'string') { redirect(data); return; }
-    if (data.authorization_id !== authorizationId || data.user?.id !== user.id) throw Error('invalid_authorization');
+    if (data.authorization_id !== authorizationId || data.user?.id !== user.id ||
+        data.client?.id !== '47128ba6-85fd-4eae-b1b3-fba54ce7138a') throw Error('invalid_authorization');
     byId('client').textContent = (data.client?.name || 'Aplicativo') + ' solicita acesso à sua Conta Miau.';
     byId('redirect').textContent = typeof data.client?.uri === 'string' && data.client.uri ? 'Aplicativo: ' + data.client.uri : '';
     byId('scope').textContent = 'Permissões de identidade: ' + (data.scope || 'email') + '. Os dados dos apps seguem as políticas de acesso do servidor.';
@@ -165,7 +175,7 @@
   byId('back').addEventListener('click', () => { pendingEmail = ''; byId('otp').value = ''; show('login'); status('Entre na sua conta.'); });
   for (const [id,method] of [['approve','approveAuthorization'],['deny','denyAuthorization']]) {
     byId(id).addEventListener('click', () => run(async () => {
-      if (!authorizationId) return;
+      if (!authorizationId || !consentEnabled) return;
       const {data,error} = await auth.oauth[method](authorizationId,{skipBrowserRedirect:true});
       if (error) throw error;
       redirect(data);

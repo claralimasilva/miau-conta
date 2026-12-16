@@ -4,6 +4,7 @@ on:
     paths:
       - 'oauth/**'
       - 'scripts/build-portal.mjs'
+      - 'scripts/verify-sdk.mjs'
       - 'vercel.json'
       - '.github/workflows/portal-checks.yml'
   workflow_dispatch:
@@ -32,3 +33,7 @@ jobs:
           grep -F 'Recuperação de senha' dist-conta/email-return.js
           grep -F 'Confirmação recebida' dist-conta/email-return.js
           node --test oauth/email-return.test.mjs
+      - name: Validate SDK provenance and identity-only build
+        run: node scripts/verify-sdk.mjs
+        env:
+          MIAU_VERIFY_BUILD: 'true'
