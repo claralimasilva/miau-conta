@@ -6,7 +6,7 @@ import { test } from 'node:test';
 const source = readFileSync(new URL('./portal.js', import.meta.url), 'utf8');
 const origin = 'https://conta.example.test';
 
-function harness({enabled = true, grants = [], revokeError = null, listError = null, authorizationId = '', consentEnabled = false, remediosEnabled = false, webClient = '', details = null, decision = null} = {}) {
+function harness({enabled = true, grants = [], revokeError = null, listError = null, authorizationId = '', consentEnabled = false, remediosEnabled = false, webClient = '', treinoWebEnabled = false, treinoAndroidEnabled = false, details = null, decision = null} = {}) {
   const elements = new Map();
   const calls = [];
   class Element {
@@ -42,7 +42,7 @@ function harness({enabled = true, grants = [], revokeError = null, listError = n
     document:{getElementById:byId,createElement:() => new Element(),querySelectorAll:() => []},
     window:{supabase:{createClient:() => ({auth})},confirm:() => true}
   };
-  vm.runInNewContext(enabled ? source.replace("const trustedOrigin = '';", "const trustedOrigin = '"+origin+"';").replace('const consentEnabled = false;', 'const consentEnabled = '+consentEnabled+';').replace('const remediosEnabled = false;', 'const remediosEnabled = '+remediosEnabled+';').replace("const miauboxdWebClient = '';", 'const miauboxdWebClient = '+JSON.stringify(webClient)+';') : source, context);
+  vm.runInNewContext(enabled ? source.replace("const trustedOrigin = '';", "const trustedOrigin = '"+origin+"';").replace('const consentEnabled = false;', 'const consentEnabled = '+consentEnabled+';').replace('const remediosEnabled = false;', 'const remediosEnabled = '+remediosEnabled+';').replace('const treinoWebEnabled = false;', 'const treinoWebEnabled = '+treinoWebEnabled+';').replace('const treinoAndroidEnabled = false;', 'const treinoAndroidEnabled = '+treinoAndroidEnabled+';').replace("const miauboxdWebClient = '';", 'const miauboxdWebClient = '+JSON.stringify(webClient)+';') : source, context);
   const settle = () => new Promise(resolve => setImmediate(resolve));
   return {byId,calls,settle};
 }
@@ -164,4 +164,34 @@ test('Miauboxd Web is denied by default and uses only its registered return URL 
   wrong.byId('approve').listeners.click();
   await wrong.settle();
   assert.deepEqual(wrong.calls,['details:test-auth','approve:test-auth']);
+});
+
+const treinoDetails = {...pilotDetails,client:{id:'093ea7f5-4a7c-493a-9030-93d99788a374',name:'Miau Treino'}};
+const treinoWeb = 'https://miau-treino.vercel.app/?code=synthetic&state=synthetic';
+const treinoAndroid = 'https://miau-conta.vercel.app/callback/miau-treino?code=synthetic&state=synthetic';
+test('Treino consent is disabled by default', async () => {
+  const h=harness({authorizationId:'test-auth',consentEnabled:true,details:treinoDetails});
+  await h.settle();
+  h.byId('approve').listeners.click();
+  await h.settle();
+  assert.deepEqual(h.calls,['details:test-auth']);
+});
+test('Treino single client supports both exact callbacks', async () => {
+  for (const redirect_url of [treinoWeb,treinoAndroid]) {
+    const h=harness({authorizationId:'test-auth',consentEnabled:true,treinoWebEnabled:true,treinoAndroidEnabled:true,details:treinoDetails,decision:{redirect_url}});
+    await h.settle();
+    h.byId('approve').listeners.click();
+    await h.settle();
+    assert.deepEqual(h.calls,['details:test-auth','approve:test-auth',redirect_url]);
+  }
+});
+test('Treino cannot return to another app or a disabled platform', async () => {
+  for (const redirect_url of [treinoAndroid, 'https://miau-conta.vercel.app/callback/miauboxd?code=synthetic']) {
+    const h=harness({authorizationId:'test-auth',consentEnabled:true,treinoWebEnabled:true,details:treinoDetails,decision:{redirect_url}});
+    await h.settle();
+    h.byId('approve').listeners.click();
+    await h.settle();
+    assert.deepEqual(h.calls,['details:test-auth','approve:test-auth']);
+    assert.match(h.byId('status').textContent,/Não foi possível concluir/);
+  }
 });

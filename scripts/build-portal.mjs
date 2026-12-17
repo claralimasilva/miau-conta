@@ -8,9 +8,16 @@ const consentEnabled = enabled && process.env.MIAU_PORTAL_CONSENT_ENABLED === 't
 const remediosRequested = process.env.MIAU_PORTAL_REMEDIOS_ENABLED === 'true';
 const remediosFingerprint = (process.env.MIAU_REMEDIOS_CERT_SHA256 ?? '').toUpperCase();
 const remediosEnabled = consentEnabled && remediosRequested;
+const treinoWebRequested = process.env.MIAU_PORTAL_TREINO_WEB_ENABLED === 'true';
+const treinoAndroidRequested = process.env.MIAU_PORTAL_TREINO_ANDROID_ENABLED === 'true';
+const treinoFingerprint = (process.env.MIAU_TREINO_CERT_SHA256 ?? '').toUpperCase();
+if (treinoWebRequested && !consentEnabled) throw new Error('Treino Web requires approved consent');
+if (treinoAndroidRequested && (!consentEnabled || !/^(?:[0-9A-F]{2}:){31}[0-9A-F]{2}$/.test(treinoFingerprint))) {
+  throw new Error('Treino Android requires approved consent and verified signing certificate');
+}
 const webRequested = process.env.MIAU_PORTAL_MIAUBOXD_WEB_ENABLED === 'true';
 const webClient = process.env.MIAU_MIAUBOXD_WEB_CLIENT_ID ?? '';
-if (webRequested && (!consentEnabled || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(webClient) || ['47128ba6-85fd-4eae-b1b3-fba54ce7138a','f590cad9-3865-4b04-bd93-b539bae0d34f'].includes(webClient.toLowerCase()))) {
+if (webRequested && (!consentEnabled || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(webClient) || ['47128ba6-85fd-4eae-b1b3-fba54ce7138a','f590cad9-3865-4b04-bd93-b539bae0d34f','093ea7f5-4a7c-493a-9030-93d99788a374'].includes(webClient.toLowerCase()))) {
   throw new Error('Miauboxd Web requires approved consent and a separate public client');
 }
 if (remediosRequested && (!consentEnabled || !/^(?:[0-9A-F]{2}:){31}[0-9A-F]{2}$/.test(remediosFingerprint))) {
@@ -55,9 +62,18 @@ if (remediosEnabled) assetlinks.push({
     sha256_cert_fingerprints: [remediosFingerprint],
   },
 });
+if (treinoAndroidRequested) assetlinks.push({
+  relation: ['delegate_permission/common.handle_all_urls'],
+  target: {
+    namespace: 'android_app',
+    package_name: 'com.clara.miautreino',
+    sha256_cert_fingerprints: [treinoFingerprint],
+  },
+});
 await writeFile(resolve(output,'.well-known/assetlinks.json'), JSON.stringify(assetlinks,null,2)+'\n');
 await writeFile(resolve(output,'callback/miauboxd.html'), await readFile('oauth/android-return.html'));
 await writeFile(resolve(output,'callback/miau-remedios.html'), await readFile('oauth/remedios-return.html'));
+await writeFile(resolve(output,'callback/miau-treino.html'), await readFile('oauth/treino-return.html'));
 await writeFile(resolve(output,'callback/clear.js'), await readFile('oauth/clear-callback.js'));
 const html = await readFile('oauth/index.html','utf8');
 const js = await readFile('oauth/portal.js','utf8');
@@ -69,10 +85,13 @@ const page = html.replace(sdkTag, enabled ? '<script defer src="supabase.js"></s
   .replace("script-src 'self' https://cdn.jsdelivr.net", "script-src 'self'");
 await writeFile(resolve(output,'oauth/index.html'),page);
 if (!js.includes('const remediosEnabled = false;')) throw new Error('Missing Remédios deployment gate');
+if (!js.includes('const treinoWebEnabled = false;') || !js.includes('const treinoAndroidEnabled = false;')) throw new Error('Missing Treino deployment gates');
 if (!js.includes('const consentEnabled = false;')) throw new Error('Missing consent gate');
 await writeFile(resolve(output,'oauth/portal.js'),js.replace(marker, 'const trustedOrigin = '+JSON.stringify(origin)+';')
   .replace('const consentEnabled = false;', 'const consentEnabled = '+JSON.stringify(consentEnabled)+';')
   .replace('const remediosEnabled = false;', 'const remediosEnabled = '+JSON.stringify(remediosEnabled)+';')
+  .replace('const treinoWebEnabled = false;', 'const treinoWebEnabled = '+JSON.stringify(treinoWebRequested)+';')
+  .replace('const treinoAndroidEnabled = false;', 'const treinoAndroidEnabled = '+JSON.stringify(treinoAndroidRequested)+';')
   .replace("const miauboxdWebClient = '';", 'const miauboxdWebClient = '+JSON.stringify(webRequested ? webClient : '')+';'));
 if (sdk) await writeFile(resolve(output,'oauth/supabase.js'),sdk);
 // Preserve the existing confirmation/recovery page as the new Site URL fallback.
