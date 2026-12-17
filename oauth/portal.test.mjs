@@ -149,7 +149,7 @@ test('disabled Remédios rejects even an automatic return', async () => {
 
 const webClient = '11111111-2222-4333-8444-555555555555';
 const webDetails = {...pilotDetails,client:{id:webClient,name:'Miauboxd Web'}};
-const webReturn = 'https://claralimasilva.github.io/Miauboxd/?code=synthetic&state=synthetic';
+const webReturn = 'https://miauboxd.vercel.app/?code=synthetic&state=synthetic';
 test('Miauboxd Web is denied by default and uses only its registered return URL when enabled', async () => {
   const disabled = harness({authorizationId:'test-auth',consentEnabled:true,details:{redirect_url:webReturn}});
   await disabled.settle();
