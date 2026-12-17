@@ -4,7 +4,7 @@ const target = document.getElementById('target');
 const message = document.getElementById('message');
 const open = document.getElementById('open');
 const browser = document.getElementById('browser');
-const web = 'https://claralimasilva.github.io/Miauboxd/';
+const web = 'https://miauboxd.vercel.app/';
 function showBrowser(values) {
   browser.href = web + '?' + new URLSearchParams(values).toString();
   browser.hidden = false;
