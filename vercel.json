@@ -54,6 +54,10 @@
     {
       "source": "/miauboxd/abrir",
       "destination": "/miauboxd/abrir.html"
+    },
+    {
+      "source": "/callback/miau-treino",
+      "destination": "/callback/miau-treino.html"
     }
   ]
 }
