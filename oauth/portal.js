@@ -11,7 +11,7 @@
   const clients = new Map([
     ['47128ba6-85fd-4eae-b1b3-fba54ce7138a', 'https://miau-conta.vercel.app/callback/miauboxd'],
     ...(remediosEnabled ? [['f590cad9-3865-4b04-bd93-b539bae0d34f', 'https://miau-conta.vercel.app/callback/miau-remedios']] : []),
-    ...(miauboxdWebClient ? [[miauboxdWebClient, 'https://claralimasilva.github.io/Miauboxd/']] : []),
+    ...(miauboxdWebClient ? [[miauboxdWebClient, 'https://miauboxd.vercel.app/']] : []),
   ]);
   let approvedPath = null;
   const project = 'https://gpdlrimrskohvgcanuod.supabase.co';
