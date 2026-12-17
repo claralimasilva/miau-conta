@@ -14,8 +14,8 @@ test('profile and work preserve the public destination in the web link',()=>{
     const browser=render(query).get('browser');
     assert.equal(browser.hidden,false);
     const url=new URL(browser.href);
-    assert.equal(url.origin,'https://claralimasilva.github.io');
-    assert.equal(url.pathname,'/Miauboxd/');
+    assert.equal(url.origin,'https://miauboxd.vercel.app');
+    assert.equal(url.pathname,'/');
     assert.deepEqual([...url.searchParams],[...new URLSearchParams(query)]);
   }
 });
