@@ -10,11 +10,14 @@
   const miauboxdWebClient = '';
   const treinoWebEnabled = false;
   const treinoAndroidEnabled = false;
+  const miaugicAndroidEnabled = false;
+  const miaugicReturn = 'https://miau-conta.vercel.app/callback/miaugic';
   const treinoClient = '093ea7f5-4a7c-493a-9030-93d99788a374';
   const clients = new Map([
     ['47128ba6-85fd-4eae-b1b3-fba54ce7138a', ['https://miau-conta.vercel.app/callback/miauboxd']],
     ...(remediosEnabled ? [['f590cad9-3865-4b04-bd93-b539bae0d34f', ['https://miau-conta.vercel.app/callback/miau-remedios']]] : []),
     ...(miauboxdWebClient ? [[miauboxdWebClient, ['https://miauboxd.vercel.app/']]] : []),
+    ...(miaugicAndroidEnabled ? [['0b32242d-e75f-4542-b510-eb990b29db16', [miaugicReturn]]] : []),
     ...(treinoWebEnabled || treinoAndroidEnabled ? [[treinoClient, [
       ...(treinoWebEnabled ? ['https://miau-treino.vercel.app/'] : []),
       ...(treinoAndroidEnabled ? ['https://miau-conta.vercel.app/callback/miau-treino'] : []),
@@ -53,6 +56,10 @@
         ![...clients.values()].flat().includes(destination) ||
         (approvedPaths !== null && !approvedPaths.includes(destination)) ||
         target.username || target.password || target.hash) throw Error('invalid_redirect');
+    if (destination === miaugicReturn &&
+        (result.redirect_url.split('?')[0] !== miaugicReturn || result.redirect_url.includes('#'))) {
+      throw Error('invalid_redirect');
+    }
     location.assign(target.href);
   }
   async function run(action) {

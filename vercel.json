@@ -58,6 +58,10 @@
     {
       "source": "/callback/miau-treino",
       "destination": "/callback/miau-treino.html"
+    },
+    {
+      "source": "/callback/miaugic",
+      "destination": "/callback/miaugic.html"
     }
   ]
 }

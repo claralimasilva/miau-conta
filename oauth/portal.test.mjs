@@ -1,4 +1,10 @@
-import { readFileSync } from 'node:fs';
+import { cpSync,existsSync,mkdtempSync,readFileSync,rmSync,writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -6,7 +12,7 @@ import { test } from 'node:test';
 const source = readFileSync(new URL('./portal.js', import.meta.url), 'utf8');
 const origin = 'https://conta.example.test';
 
-function harness({enabled = true, grants = [], revokeError = null, listError = null, authorizationId = '', consentEnabled = false, remediosEnabled = false, webClient = '', treinoWebEnabled = false, treinoAndroidEnabled = false, details = null, decision = null} = {}) {
+function harness({enabled = true, grants = [], revokeError = null, listError = null, authorizationId = '', consentEnabled = false, remediosEnabled = false, webClient = '', treinoWebEnabled = false, treinoAndroidEnabled = false, miaugicAndroidEnabled = false, details = null, decision = null} = {}) {
   const elements = new Map();
   const calls = [];
   class Element {
@@ -42,7 +48,7 @@ function harness({enabled = true, grants = [], revokeError = null, listError = n
     document:{getElementById:byId,createElement:() => new Element(),querySelectorAll:() => []},
     window:{supabase:{createClient:() => ({auth})},confirm:() => true}
   };
-  vm.runInNewContext(enabled ? source.replace("const trustedOrigin = '';", "const trustedOrigin = '"+origin+"';").replace('const consentEnabled = false;', 'const consentEnabled = '+consentEnabled+';').replace('const remediosEnabled = false;', 'const remediosEnabled = '+remediosEnabled+';').replace('const treinoWebEnabled = false;', 'const treinoWebEnabled = '+treinoWebEnabled+';').replace('const treinoAndroidEnabled = false;', 'const treinoAndroidEnabled = '+treinoAndroidEnabled+';').replace("const miauboxdWebClient = '';", 'const miauboxdWebClient = '+JSON.stringify(webClient)+';') : source, context);
+  vm.runInNewContext(enabled ? source.replace("const trustedOrigin = '';", "const trustedOrigin = '"+origin+"';").replace('const consentEnabled = false;', 'const consentEnabled = '+consentEnabled+';').replace('const remediosEnabled = false;', 'const remediosEnabled = '+remediosEnabled+';').replace('const treinoWebEnabled = false;', 'const treinoWebEnabled = '+treinoWebEnabled+';').replace('const treinoAndroidEnabled = false;', 'const treinoAndroidEnabled = '+treinoAndroidEnabled+';').replace('const miaugicAndroidEnabled = false;', 'const miaugicAndroidEnabled = '+miaugicAndroidEnabled+';').replace("const miauboxdWebClient = '';", 'const miauboxdWebClient = '+JSON.stringify(webClient)+';') : source, context);
   const settle = () => new Promise(resolve => setImmediate(resolve));
   return {byId,calls,settle};
 }
@@ -194,4 +200,99 @@ test('Treino cannot return to another app or a disabled platform', async () => {
     assert.deepEqual(h.calls,['details:test-auth','approve:test-auth']);
     assert.match(h.byId('status').textContent,/Não foi possível concluir/);
   }
+});
+
+const miaugicDetails = {...pilotDetails,client:{id:'0b32242d-e75f-4542-b510-eb990b29db16',name:'Miaugic'}};
+const miaugicReturn = 'https://miau-conta.vercel.app/callback/miaugic?code=synthetic&state=synthetic';
+test('Miaugic requires its own flag and retains the production HTTPS callback', async () => {
+  for (const miaugicAndroidEnabled of [false,true]) {
+    const h=harness({authorizationId:'test-auth',consentEnabled:true,miaugicAndroidEnabled,details:miaugicDetails,decision:{redirect_url:miaugicReturn}});
+    await h.settle();
+    h.byId('approve').listeners.click();
+    await h.settle();
+    assert.deepEqual(h.calls,miaugicAndroidEnabled
+      ? ['details:test-auth','approve:test-auth',miaugicReturn]
+      : ['details:test-auth']);
+  }
+});
+test('Miaugic rejects redirect lookalikes, another app, fragments and custom schemes', async () => {
+  for (const redirect_url of [
+    'http://miau-conta.vercel.app/callback/miaugic',
+    'https://miau-conta.vercel.app.evil.test/callback/miaugic',
+    'https://miau-conta.vercel.app/callback/miaugic/',
+    'https://miau-conta.vercel.app/callback/miaugic.html',
+    'https://miau-conta.vercel.app/callback/x/../miaugic?code=synthetic',
+    'https://miau-conta.vercel.app:443/callback/miaugic?code=synthetic',
+    'https://miau-conta.vercel.app/callback/miaugic#code=synthetic',
+    'miaugic://callback/miaugic?code=synthetic',
+    treinoAndroid,
+  ]) {
+    const h=harness({authorizationId:'test-auth',consentEnabled:true,miaugicAndroidEnabled:true,treinoAndroidEnabled:true,details:miaugicDetails,decision:{redirect_url}});
+    await h.settle();
+    h.byId('approve').listeners.click();
+    await h.settle();
+    assert.deepEqual(h.calls,['details:test-auth','approve:test-auth']);
+  }
+});
+test('Miaugic flag does not change Treino client redirect allowlist', async () => {
+  for (const redirect_url of [treinoAndroid,miaugicReturn]) {
+    const h=harness({authorizationId:'test-auth',consentEnabled:true,miaugicAndroidEnabled:true,treinoAndroidEnabled:true,details:treinoDetails,decision:{redirect_url}});
+    await h.settle();
+    h.byId('approve').listeners.click();
+    await h.settle();
+    assert.deepEqual(h.calls,redirect_url===treinoAndroid?['details:test-auth','approve:test-auth',treinoAndroid]:['details:test-auth','approve:test-auth']);
+  }
+});
+
+test('Miaugic build flags gate fallback, client and verified production association', t => {
+  const temp=mkdtempSync(join(tmpdir(),'miau-bridge-'));
+  t.after(()=>rmSync(temp,{recursive:true,force:true}));
+  for(const name of ['oauth','scripts','index.html','vercel.json']) cpSync(new URL('../'+name,import.meta.url),join(temp,name),{recursive:true});
+  const mocked='fixture: no authentication or network';
+  writeFileSync(join(temp,'fixture.mjs'),'globalThis.fetch=async()=>new Response('+JSON.stringify(mocked)+');');
+  const script=join(temp,'scripts/build-portal.mjs');
+  const run=(env={})=>spawnSync(process.execPath,['--import',pathToFileURL(join(temp,'fixture.mjs')).href,script],{cwd:temp,env,encoding:'utf8'});
+  const dist=join(temp,'dist-conta');
+  const entries=()=>JSON.parse(readFileSync(join(dist,'.well-known/assetlinks.json'),'utf8'));
+  const client=()=>readFileSync(join(dist,'oauth/portal.js'),'utf8');
+  const callback=join(dist,'callback/miaugic.html');
+  assert.equal(run().status,0);
+  assert.equal(existsSync(callback),false);
+  assert.match(client(),/const miaugicAndroidEnabled = false;/);
+  const unchanged=entries();
+  assert.deepEqual(unchanged.map(i=>i.target.package_name),['com.clara.miauboxd']);
+  const valid={
+    MIAU_PORTAL_ENABLED:'true',
+    MIAU_PORTAL_CONSENT_ENABLED:'true',
+    MIAU_PORTAL_ORIGIN:'https://miau-conta.vercel.app',
+    MIAU_PORTAL_SDK_SHA384:createHash('sha384').update(mocked).digest('base64'),
+    MIAU_PORTAL_MIAUGIC_ANDROID_ENABLED:'true',
+    MIAU_MIAUGIC_CERT_SHA256:Array(32).fill('ab').join(':'),
+  };
+  for(const bad of [
+    {MIAU_PORTAL_ENABLED:'false'},
+    {MIAU_PORTAL_CONSENT_ENABLED:'false'},
+    {MIAU_MIAUGIC_CERT_SHA256:''},
+    {MIAU_MIAUGIC_CERT_SHA256:'abc'},
+    {MIAU_PORTAL_ORIGIN:'https://preview.example.test'},
+  ]) assert.match(run({...valid,...bad}).stderr,/Miaugic Android requires/);
+  const result=run(valid);
+  assert.equal(result.status,0,result.stderr);
+  assert.match(client(),/const miaugicAndroidEnabled = true;/);
+  assert.deepEqual(entries(),[...unchanged,{
+    relation:['delegate_permission/common.handle_all_urls'],
+    target:{namespace:'android_app',package_name:'com.clara.miaugic.privatebeta',sha256_cert_fingerprints:[valid.MIAU_MIAUGIC_CERT_SHA256.toUpperCase()]},
+  }]);
+  assert.deepEqual(JSON.parse(readFileSync(join(temp,'vercel.json'),'utf8')).rewrites.filter(r=>r.destination.includes('miaugic')),[
+    {source:'/callback/miaugic',destination:'/callback/miaugic.html'},
+  ]);
+  const fallback=readFileSync(callback,'utf8');
+  assert.deepEqual([...fallback.matchAll(/<script[^>]*src="([^"]+)"/g)].map(m=>m[1]),['/callback/clear.js']);
+  assert.doesNotMatch(fallback,/href=|intent:|miaugic:\/\//i);
+  const calls=[];
+  vm.runInNewContext(readFileSync(join(dist,'callback/clear.js'),'utf8'),{
+    location:{pathname:'/callback/miaugic',search:'?code=synthetic',hash:'#synthetic'},
+    history:{replaceState:(...args)=>calls.push(args)},
+  });
+  assert.deepEqual(calls,[[null,'','/callback/miaugic']]);
 });

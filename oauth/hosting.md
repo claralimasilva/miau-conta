@@ -22,3 +22,11 @@ O projeto Vercel ainda não foi criado: a conta conectada apresentou uma equipe 
 
 ## Miau Remédios
 Cliente público registrado: f590cad9-3865-4b04-bd93-b539bae0d34f, callback https://miau-conta.vercel.app/callback/miau-remedios. O portal preserva o gate geral e exige MIAU_PORTAL_REMEDIOS_ENABLED=true e MIAU_REMEDIOS_CERT_SHA256 (32 bytes hexadecimais separados por dois-pontos) para aceitar o novo cliente e publicar sua associação Android. O package é com.example.remedios_da_clara. Conferir SHA-256 do APK assinado real; não copiar o do Miauboxd. Deixar ambas as variáveis ausentes até validar isolamento, App Links e consentimento. Não habilitar por este PR.
+
+## Miaugic Android
+- Cliente público separado, sem segredo: `0b32242d-e75f-4542-b510-eb990b29db16`.
+- Callback OAuth e Android App Link exatos: `https://miau-conta.vercel.app/callback/miaugic`, sem barra final ou wildcard. Exigir PKCE no app.
+- Pacote da variante estável instalada: `com.clara.miaugic.privatebeta`. O manifesto Android deve restringir o App Link a HTTPS, host `miau-conta.vercel.app` e caminho exato `/callback/miaugic` com verificação automática.
+- Só no ambiente **Production** do projeto Vercel: manter as variáveis gerais do portal e do consentimento já aprovadas, configurar `MIAU_PORTAL_MIAUGIC_ANDROID_ENABLED=true` e `MIAU_MIAUGIC_CERT_SHA256` com os 32 bytes hexadecimais do **certificado público do APK estável assinado**, separados por dois-pontos. Verificar o APK com `apksigner verify --print-certs` e conferir pacote/release; nunca usar uma chave de teste ou a assinatura de outro app.
+- Sem esse gate o cliente, a página de retorno e a associação do Miaugic ficam desativados. O fallback limpo não troca nem repassa o código; abrir o app e reiniciar o login se o Android não entregar o App Link.
+- Validar a associação e o login no Android real antes de distribuir. Este PR sozinho não altera Vercel, Supabase ou o APK.
