@@ -62,6 +62,10 @@
     {
       "source": "/callback/miaugic",
       "destination": "/callback/miaugic.html"
+    },
+    {
+      "source": "/callback/miauyomi",
+      "destination": "/callback/miauyomi.html"
     }
   ]
 }

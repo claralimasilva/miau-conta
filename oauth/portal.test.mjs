@@ -12,7 +12,7 @@ import { test } from 'node:test';
 const source = readFileSync(new URL('./portal.js', import.meta.url), 'utf8');
 const origin = 'https://conta.example.test';
 
-function harness({enabled = true, grants = [], revokeError = null, listError = null, authorizationId = '', consentEnabled = false, remediosEnabled = false, webClient = '', treinoWebEnabled = false, treinoAndroidEnabled = false, miaugicAndroidEnabled = false, details = null, decision = null} = {}) {
+function harness({enabled = true, grants = [], revokeError = null, listError = null, authorizationId = '', consentEnabled = false, remediosEnabled = false, webClient = '', treinoWebEnabled = false, treinoAndroidEnabled = false, miaugicAndroidEnabled = false, miauyomiClient = '', details = null, decision = null} = {}) {
   const elements = new Map();
   const calls = [];
   class Element {
@@ -48,7 +48,7 @@ function harness({enabled = true, grants = [], revokeError = null, listError = n
     document:{getElementById:byId,createElement:() => new Element(),querySelectorAll:() => []},
     window:{supabase:{createClient:() => ({auth})},confirm:() => true}
   };
-  vm.runInNewContext(enabled ? source.replace("const trustedOrigin = '';", "const trustedOrigin = '"+origin+"';").replace('const consentEnabled = false;', 'const consentEnabled = '+consentEnabled+';').replace('const remediosEnabled = false;', 'const remediosEnabled = '+remediosEnabled+';').replace('const treinoWebEnabled = false;', 'const treinoWebEnabled = '+treinoWebEnabled+';').replace('const treinoAndroidEnabled = false;', 'const treinoAndroidEnabled = '+treinoAndroidEnabled+';').replace('const miaugicAndroidEnabled = false;', 'const miaugicAndroidEnabled = '+miaugicAndroidEnabled+';').replace("const miauboxdWebClient = '';", 'const miauboxdWebClient = '+JSON.stringify(webClient)+';') : source, context);
+  vm.runInNewContext(enabled ? source.replace("const trustedOrigin = '';", "const trustedOrigin = '"+origin+"';").replace('const consentEnabled = false;', 'const consentEnabled = '+consentEnabled+';').replace('const remediosEnabled = false;', 'const remediosEnabled = '+remediosEnabled+';').replace('const treinoWebEnabled = false;', 'const treinoWebEnabled = '+treinoWebEnabled+';').replace('const treinoAndroidEnabled = false;', 'const treinoAndroidEnabled = '+treinoAndroidEnabled+';').replace('const miaugicAndroidEnabled = false;', 'const miaugicAndroidEnabled = '+miaugicAndroidEnabled+';').replace("const miauyomiClient = '';", 'const miauyomiClient = '+JSON.stringify(miauyomiClient)+';').replace("const miauboxdWebClient = '';", 'const miauboxdWebClient = '+JSON.stringify(webClient)+';') : source, context);
   const settle = () => new Promise(resolve => setImmediate(resolve));
   return {byId,calls,settle};
 }
@@ -295,4 +295,51 @@ test('Miaugic build flags gate fallback, client and verified production associat
     history:{replaceState:(...args)=>calls.push(args)},
   });
   assert.deepEqual(calls,[[null,'','/callback/miaugic']]);
+});
+
+const miauyomiClient = '9d49cd5a-45ce-4bb4-94cf-c20eac1566f8';
+const miauyomiNative = 'app.clarals.mangaswipe.contamiau://auth/callback';
+const miauyomiDetails = {...pilotDetails,client:{id:miauyomiClient,name:'Miauyomi'}};
+test('Miauyomi forwards to a fixed manual HTTPS bridge for the shipped APK', async () => {
+  const redirect_url = miauyomiNative + '?code=synthetic&state=synthetic';
+  const h = harness({authorizationId:'test-auth',consentEnabled:true,miauyomiClient,details:miauyomiDetails,decision:{redirect_url}});
+  await h.settle();
+  h.byId('approve').listeners.click();
+  await h.settle();
+  assert.deepEqual(h.calls,['details:test-auth','approve:test-auth',origin+'/callback/miauyomi#state=synthetic&code=synthetic']);
+});
+test('Miauyomi fails closed without opt-in, on another client or duplicate state', async () => {
+  for (const [client, details, query] of [
+    ['',miauyomiDetails,'?code=synthetic&state=synthetic'],
+    [miauyomiClient,pilotDetails,'?code=synthetic&state=synthetic'],
+    [miauyomiClient,miauyomiDetails,'?code=synthetic&state=synthetic&state=duplicate'],
+  ]) {
+    const h=harness({authorizationId:'test-auth',consentEnabled:true,miauyomiClient:client,details,decision:{redirect_url:miauyomiNative+query}});
+    await h.settle();
+    h.byId('approve').listeners.click();
+    await h.settle();
+    assert.equal(h.calls.some(call=>call.includes('/callback/miauyomi')), false);
+  }
+});
+
+test('Miauyomi bridge scrubs the URL and renders only the fixed native link', () => {
+  const bridge = readFileSync(new URL('./miauyomi-return.js', import.meta.url),'utf8');
+  for (const [hash, href] of [
+    ['#state=fixture&code=fixture',miauyomiNative+'?state=fixture&code=fixture'],
+    ['#state=fixture&code=fixture&code=duplicate',undefined],
+  ]) {
+    const link={hidden:true}, status={}, changes=[];
+    vm.runInNewContext(bridge,{URLSearchParams,location:{origin:'https://miau-conta.vercel.app',hash},
+      history:{replaceState:(...args)=>changes.push(args)},document:{getElementById:id=>id==='open'?link:status}});
+    assert.equal(link.href,href);
+    assert.equal(link.hidden,!href);
+    assert.deepEqual(changes,[[null,'','/callback/miauyomi']]);
+  }
+});
+
+test('already-authorized Android client returns through the same Miauyomi bridge', async () => {
+  const redirect_url = miauyomiNative + '?code=synthetic&state=synthetic';
+  const h=harness({authorizationId:'test-auth',consentEnabled:true,miauyomiClient,details:{redirect_url}});
+  await h.settle();
+  assert.deepEqual(h.calls,['details:test-auth',origin+'/callback/miauyomi#state=synthetic&code=synthetic']);
 });
