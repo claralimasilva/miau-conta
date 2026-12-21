@@ -30,3 +30,9 @@ Cliente público registrado: f590cad9-3865-4b04-bd93-b539bae0d34f, callback http
 - Só no ambiente **Production** do projeto Vercel: manter as variáveis gerais do portal e do consentimento já aprovadas, configurar `MIAU_PORTAL_MIAUGIC_ANDROID_ENABLED=true` e `MIAU_MIAUGIC_CERT_SHA256` com os 32 bytes hexadecimais do **certificado público do APK estável assinado**, separados por dois-pontos. Verificar o APK com `apksigner verify --print-certs` e conferir pacote/release; nunca usar uma chave de teste ou a assinatura de outro app.
 - Sem esse gate o cliente, a página de retorno e a associação do Miaugic ficam desativados. O fallback limpo não troca nem repassa o código; abrir o app e reiniciar o login se o Android não entregar o App Link.
 - Validar a associação e o login no Android real antes de distribuir. Este PR sozinho não altera Vercel, Supabase ou o APK.
+
+### Miauyomi estável (Android 2.0.1+)
+
+Confirme que o cliente OAuth **público** dedicado do Miauyomi no Supabase mantém exatamente `app.clarals.mangaswipe.contamiau://auth/callback` como redirect do APK estável e usa PKCE. Sem autorização separada, não altere clientes, não use wildcard e não inclua esquemas dev/beta. No ambiente **Production** da Vercel, configure `MIAU_MIAUYOMI_ANDROID_CLIENT_ID` com o mesmo identificador público do APK estável e `MIAU_PORTAL_MIAUYOMI_ANDROID_ENABLED=true`, mantendo o consentimento e a origem HTTPS de produção já aprovados. Nenhum segredo de cliente é usado.
+
+O portal aceita o retorno exato do provedor, envia somente código e estado (ou cancelamento e estado) no fragmento da página HTTPS e limpa esse fragmento antes de oferecer **Abrir o Miauyomi**. O token é trocado dentro do app com o redirect nativo original, verificador PKCE e estado local; não registre a ponte HTTPS como redirect do cliente OAuth.

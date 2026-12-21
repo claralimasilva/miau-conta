@@ -11,12 +11,15 @@
   const treinoWebEnabled = false;
   const treinoAndroidEnabled = false;
   const miaugicAndroidEnabled = false;
+  const miauyomiClient = '';
+  const miauyomiReturn = 'app.clarals.mangaswipe.contamiau://auth/callback';
   const miaugicReturn = 'https://miau-conta.vercel.app/callback/miaugic';
   const treinoClient = '093ea7f5-4a7c-493a-9030-93d99788a374';
   const clients = new Map([
     ['47128ba6-85fd-4eae-b1b3-fba54ce7138a', ['https://miau-conta.vercel.app/callback/miauboxd']],
     ...(remediosEnabled ? [['f590cad9-3865-4b04-bd93-b539bae0d34f', ['https://miau-conta.vercel.app/callback/miau-remedios']]] : []),
     ...(miauboxdWebClient ? [[miauboxdWebClient, ['https://miauboxd.vercel.app/']]] : []),
+    ...(miauyomiClient ? [[miauyomiClient, [miauyomiReturn]]] : []),
     ...(miaugicAndroidEnabled ? [['0b32242d-e75f-4542-b510-eb990b29db16', [miaugicReturn]]] : []),
     ...(treinoWebEnabled || treinoAndroidEnabled ? [[treinoClient, [
       ...(treinoWebEnabled ? ['https://miau-treino.vercel.app/'] : []),
@@ -49,6 +52,21 @@
   }
   function redirect(result) {
     if (!result || typeof result.redirect_url !== 'string') throw Error('invalid_redirect');
+    const raw = result.redirect_url;
+    if (miauyomiClient && raw.startsWith(miauyomiReturn + '?')) {
+      if ((approvedPaths !== null && !approvedPaths.includes(miauyomiReturn)) || raw.includes('#')) {
+        throw Error('invalid_redirect');
+      }
+      const rawParams = new URLSearchParams(raw.slice(miauyomiReturn.length + 1));
+      const only = key => rawParams.getAll(key).length === 1 ? rawParams.get(key) : '';
+      const state = only('state'), code = only('code'), error = only('error');
+      const safe = (value, max) => value.length <= max && /^[A-Za-z0-9._~-]+$/.test(value);
+      if (!safe(state, 512) || (error ? error !== 'access_denied' || rawParams.has('code') :
+          rawParams.has('error') || !safe(code, 4096))) throw Error('invalid_redirect');
+      const fragment = new URLSearchParams(error ? {state, error} : {state, code});
+      location.assign(location.origin + '/callback/miauyomi#' + fragment);
+      return;
+    }
     // Destination is returned by the Supabase authorization endpoint after client validation.
     const target = new URL(result.redirect_url);
     const destination = target.origin + target.pathname;
