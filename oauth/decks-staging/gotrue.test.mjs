@@ -19,12 +19,14 @@ const callbacks = [
   'http://127.0.0.1:9402/callback',
 ];
 const uuid = value => typeof value === 'string' && /^[0-9a-f-]{36}$/.test(value);
+// GoTrue v2.200.0: crypto.SecureAlphanumeric(32), lowercase unpadded base32 (not a UUID).
+const authorizationId = value => typeof value === 'string' && /^[a-z2-7]{32}$/.test(value);
 const b64 = () => randomBytes(32).toString('base64url');
 const digest = value => createHash('sha256').update(value).digest('base64url');
 
 async function call(route, { method = 'GET', bearer, json, form } = {}) {
   // Closed route list and fixed loopback origin; never follow provider callbacks.
-  assert.match(route, /^\/(health|admin\/users|admin\/oauth\/clients|token|logout|oauth\/(authorize|token|userinfo|authorizations\/[0-9a-f-]+(?:\/consent)?)|user\/oauth\/grants)(?:\?.*)?$/);
+  assert.match(route, /^\/(health|admin\/users|admin\/oauth\/clients|token|logout|oauth\/(authorize|token|userinfo|authorizations\/[a-z2-7]{32}(?:\/consent)?)|user\/oauth\/grants)(?:\?.*)?$/);
   const url = new URL(route, origin);
   assert.equal(url.origin, origin);
   const headers = {};
@@ -111,7 +113,7 @@ async function getCode(client) {
   assert.equal(page.origin + page.pathname, portal, 'exact disposable consent page');
   assert.equal(page.hash, '');
   const id = page.searchParams.get('authorization_id');
-  assert.ok(uuid(id) && page.searchParams.getAll('authorization_id').length === 1);
+  assert.ok(authorizationId(id) && page.searchParams.getAll('authorization_id').length === 1);
   const details = expectStatus(await call('/oauth/authorizations/' + id, { bearer: portalToken }), 200,
     'authorization details');
   let returned = details.redirect_url;

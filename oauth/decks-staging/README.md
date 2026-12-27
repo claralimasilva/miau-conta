@@ -122,10 +122,55 @@ até expirar. Nenhuma emissão de token/autorização real de usuário é usada.
 
 A primeira execução do candidato anterior não obteve resposta em `127.0.0.1:9999` no host. Essa falha não distingue processo Auth morto de problema de publicação da porta em rede interna. O runner atualizado consulta o health dentro do próprio container (com o wget já usado pelo Compose oficial), verifica o PID e executa o mesmo teste com o Node do runner no namespace de rede do Auth via `nsenter`. Em falha de startup, imprime estado/exit/OOM e somente logs iniciais limitados e redigidos antes de remover containers. Depois da primeira operação OAuth, não imprime logs de servidor. O teste OAuth e a configuração do emissor permanecem os mesmos.
 
-Este candidato de correção ainda **não foi executado**. Não é teste do portal publicado,
+O runner corrigido foi executado no HEAD `b7127f9d` e falhou no gate de PKCE
+`plain` descrito abaixo. Os passos seguintes do teste ainda não foram
+comprovados. Não é teste do portal publicado,
 proxy gerenciado, callback nativo de Chromium/Obsidian, IPC real, RLS da
 Conta Miau ou serviço de decks. O callback loopback é somente a prova do
 servidor OAuth e não afirma um redirect nativo registrado. A autorização
 de staging real, os clientes de loja/plugin e a sincronização seguem
 bloqueados. Qualquer falha no runner deve ser reportada sem nova tentativa
 automática.
+
+## Bloqueio conhecido: PKCE `plain` no `/authorize`
+
+**Requisito mantido:** o emissor deve rejeitar `code_challenge_method=plain`
+já no `/oauth/authorize`, antes do consentimento e sem emitir código. Rejeitar
+somente na emissão do token não atende a este gate.
+
+O GoTrue v2.200.0 é incompatível com o requisito:
+[`validatePKCEParams`](https://github.com/supabase/auth/blob/v2.200.0/internal/api/oauthserver/authorize.go#L478-L496)
+aceita `S256` e `plain`, sem opção para restringir. A configuração hospedada
+documentada também não oferece essa opção. O portal não consegue suprir a
+falta: os detalhes da autorização não informam o método, e um consentimento
+anterior pode aprovar o pedido já na consulta. O gate falha corretamente e
+deve continuar vermelho; não remover nem relaxar a asserção.
+
+A referência oficial é o
+[PR supabase/auth#2669](https://github.com/supabase/auth/pull/2669), que rejeita
+`plain` no `/authorize`. Em 27/12/2026 estava aberto, aguardando revisão. O
+desbloqueio exige essa correção, ou equivalente oficial, em uma versão
+publicada e presente no emissor de staging, com este gate aprovado nela.
+
+### Custom Access Token Hook: não adotado
+
+Um hook poderia negar tokens obtidos com `plain`, mas não será implementado:
+
+- age na troca do código, depois do `/authorize`, e não cumpre o requisito;
+- é global: roda em toda emissão e renovação de token do projeto. Erro, lentidão
+  ou permissão incorreta pode interromper o login e a renovação de sessão dos
+  demais Miau Apps, mesmo que a regra cite só os clientes Decks;
+- pode substituir ou conflitar com um hook já configurado no projeto;
+- não recebe o código nem o método PKCE. Teria de ler
+  `auth.oauth_authorizations`, tabela interna que pode mudar entre versões;
+- sem o código, a correlação por usuário e cliente permitiria que um pedido
+  `plain` recente bloqueasse também um login S256 legítimo.
+
+Login e sincronização do Miau Decks permanecem **desativados**. Nenhum cliente
+hospedado deve ser cadastrado enquanto este bloqueio existir.
+
+O `authorization_id` desta versão não é UUID: são 32 caracteres base32
+minúsculos (`[a-z2-7]`), gerados por
+[`SecureAlphanumeric(32)`](https://github.com/supabase/auth/blob/v2.200.0/internal/crypto/crypto.go#L170-L184).
+O teste valida esse formato exato. IDs de cliente, usuário e sessão continuam
+validados como UUID.
