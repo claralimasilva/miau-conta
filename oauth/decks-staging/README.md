@@ -95,7 +95,7 @@ e PostgreSQL 15 conforme o [ambiente dev da tag Auth v2.200.0](https://github.co
 O Auth tem versão fixa por tag e o gate exige essa versão em `/health`;
 as imagens não foram resolvidas a digest neste ambiente. O runner cria
 segredos locais aleatórios, banco e rede interna, vincula Auth apenas
-ao loopback e encerra os containers ao terminar. Não recebe secrets do
+ao loopback do namespace isolado **sem publicar porta no host** e encerra os containers ao terminar. Não recebe secrets do
 repositório, não usa URL de projeto hospedado, não segue redirects e não
 reutiliza banco. O ensaio usa apenas escopo `email` (não pede ID token
 OIDC com assinatura assimétrica).
@@ -120,7 +120,9 @@ local seguro, da autoridade durável ou da verificação de consentimento em
 operações protegidas; access tokens já emitidos podem continuar válidos
 até expirar. Nenhuma emissão de token/autorização real de usuário é usada.
 
-Este gate ainda **não foi executado**. Não é teste do portal publicado,
+A primeira execução do candidato anterior não obteve resposta em `127.0.0.1:9999` no host. Essa falha não distingue processo Auth morto de problema de publicação da porta em rede interna. O runner atualizado consulta o health dentro do próprio container (com o wget já usado pelo Compose oficial), verifica o PID e executa o mesmo teste com o Node do runner no namespace de rede do Auth via `nsenter`. Em falha de startup, imprime estado/exit/OOM e somente logs iniciais limitados e redigidos antes de remover containers. Depois da primeira operação OAuth, não imprime logs de servidor. O teste OAuth e a configuração do emissor permanecem os mesmos.
+
+Este candidato de correção ainda **não foi executado**. Não é teste do portal publicado,
 proxy gerenciado, callback nativo de Chromium/Obsidian, IPC real, RLS da
 Conta Miau ou serviço de decks. O callback loopback é somente a prova do
 servidor OAuth e não afirma um redirect nativo registrado. A autorização
