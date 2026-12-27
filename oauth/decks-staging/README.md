@@ -85,3 +85,45 @@ token ainda não tenha expirado. O teste não usa conta, rede ou base real.
   compartilhado); permanece OFF neste candidato.
 
 Nenhum ID, callback ou staging real foi cadastrado a partir deste diretório.
+
+## Ensaio adicional com GoTrue real (candidato de CI)
+
+O workflow `.github/workflows/decks-oauth-disposable.yml` chama somente
+`run-gotrue.sh` em runner Linux descartável. Usa `supabase/gotrue:v2.200.0`
+(a versão publicada no [Compose oficial](https://github.com/supabase/supabase/blob/master/docker/docker-compose.yml))
+e PostgreSQL 15 conforme o [ambiente dev da tag Auth v2.200.0](https://github.com/supabase/auth/blob/v2.200.0/docker-compose-dev.yml).
+O Auth tem versão fixa por tag e o gate exige essa versão em `/health`;
+as imagens não foram resolvidas a digest neste ambiente. O runner cria
+segredos locais aleatórios, banco e rede interna, vincula Auth apenas
+ao loopback e encerra os containers ao terminar. Não recebe secrets do
+repositório, não usa URL de projeto hospedado, não segue redirects e não
+reutiliza banco. O ensaio usa apenas escopo `email` (não pede ID token
+OIDC com assinatura assimétrica).
+
+O contrato de registro e autorização de código vem do
+[OpenAPI da tag](https://github.com/supabase/auth/blob/v2.200.0/openapi.yaml)
+e o roteamento de UserInfo e grants do
+[código oficial Auth](https://github.com/supabase/auth/blob/v2.200.0/internal/api/api.go).
+O gate registra clientes públicos via API admin da instância descartável
+(com segredo de serviço apenas local e efêmero), usando IDs retornados pelo
+emissor e dois callbacks loopback exatos. Cria um usuário sintético,
+autentica senha e executa autorização, consentimento, PKCE, troca de código,
+assinatura e claims JWT, UserInfo, tentativa de replay, mismatch de cliente,
+redirect e verifier. Testa revogação de um grant sem revogar o outro e
+rejeição de refresh após revogação/saída do portal.
+
+O endpoint ordinário de logout pode restringir tokens OAuth de cliente:
+o gate registra apenas o status observado, verifica a rejeição de refresh
+se aceito ou usa revogação da conta do portal para garantir remoção do grant
+se o servidor não autorizar. Isso não elimina a necessidade do logout
+local seguro, da autoridade durável ou da verificação de consentimento em
+operações protegidas; access tokens já emitidos podem continuar válidos
+até expirar. Nenhuma emissão de token/autorização real de usuário é usada.
+
+Este gate ainda **não foi executado**. Não é teste do portal publicado,
+proxy gerenciado, callback nativo de Chromium/Obsidian, IPC real, RLS da
+Conta Miau ou serviço de decks. O callback loopback é somente a prova do
+servidor OAuth e não afirma um redirect nativo registrado. A autorização
+de staging real, os clientes de loja/plugin e a sincronização seguem
+bloqueados. Qualquer falha no runner deve ser reportada sem nova tentativa
+automática.

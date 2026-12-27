@@ -1,0 +1,19 @@
+name: Decks OAuth disposable GoTrue
+on:
+  pull_request:
+    paths:
+      - 'oauth/decks-staging/**'
+      - '.github/workflows/decks-oauth-disposable.yml'
+permissions:
+  contents: read
+jobs:
+  gotrue:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+      - name: Run only the isolated Auth gate
+        shell: bash
+        run: bash oauth/decks-staging/run-gotrue.sh
