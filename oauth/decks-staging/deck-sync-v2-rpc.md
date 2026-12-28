@@ -58,3 +58,12 @@ GoTrue/PostgREST, duplicate raw HTTP keys, lock concurrency, caller ACLs,
 actual RLS and response status serialization remain mandatory gates.
 References: https://docs.postgrest.org/en/stable/references/api/functions.html ,
 https://docs.postgrest.org/en/v14/references/transactions.html .
+
+The independent `deck-rpc-pg` job in `.github/workflows/decks-oauth-disposable.yml`
+runs the actual RPC migration through this fixture in the same PostgreSQL 15
+major version used by the existing isolated Auth job, with an unnetworked
+disposable container. The Auth job and its strict /authorize assertion are
+unchanged. The route-delta fixture is not run by this job: the exact
+fingerprinted deployed pre_request/app_allowed/registry baseline is not
+reconstructed from a guessed schema. No claim of route runtime validation,
+hosted readiness, or a passed CI is implied by adding the job.
