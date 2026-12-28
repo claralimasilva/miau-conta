@@ -65,7 +65,7 @@ declare
   b_claims constant text:='{"role":"authenticated","sub":"00000000-0000-4000-8000-000000000002","client_id":"00000000-0000-4000-8000-000000000010","session_id":"00000000-0000-4000-8000-000000000012","exp":4102444800}';
   other_claims constant text:='{"role":"authenticated","sub":"00000000-0000-4000-8000-000000000001","client_id":"00000000-0000-4000-8000-000000000020","session_id":"00000000-0000-4000-8000-000000000021","exp":4102444800}';
   deck constant text:='00000000-0000-4000-8000-000000000100';
-  first_row jsonb:='{"id":"00000000-0000-4000-8000-000000000101","name":"Commander A","board":"Commander","count":1,"owned":1,"note":"anotação","functions":["draw"],"oracleId":null,"printingId":null,"printingRef":null,"artPrintingId":null}';
+  first_row jsonb:='{"id":"00000000-0000-4000-8000-000000000101","name":"Commander A","board":"Commander","count":1,"owned":1,"note":"anotação","functions":["draw"],"oracleId":null,"printingId":"00000000-0000-4000-8000-000000000115","printingRef":{"set":"abc","number":"1","lang":"en"},"artPrintingId":null}';
   second_row jsonb:='{"id":"00000000-0000-4000-8000-000000000102","name":"Commander B","board":"Commander","count":1,"owned":0,"note":"","functions":[],"oracleId":null,"printingId":null,"printingRef":null,"artPrintingId":null}';
   considered jsonb:='{"id":"00000000-0000-4000-8000-000000000103","name":"Carta","board":"Considering","count":1,"owned":1,"note":"🐈\nfixture","functions":null,"oracleId":"00000000-0000-4000-8000-000000000111","printingId":null,"printingRef":null,"artPrintingId":"00000000-0000-4000-8000-000000000112"}';
   generation text; b_generation text; context jsonb; req jsonb; reply jsonb; created jsonb; promoted jsonb; removed jsonb;
@@ -87,12 +87,33 @@ begin
   reply:=public.deck_sync_v2_pull((context||'{"cursor":"0","limit":50}')::json);
   if reply->'changes'->0->'deck'->'rows' is distinct from jsonb_build_array(first_row,second_row,considered) then raise exception 'lossy roundtrip %',reply; end if;
   if reply->>'nextCursor' is distinct from '1' then raise exception 'replay advanced cursor'; end if;
+  -- Reject both a direct replacement and clearing identity as a bridge.
+  req:=context||jsonb_build_object('opId','00000000-0000-4000-8000-000000000211','deckId',deck,'expectedRevision','1',
+    'changes',jsonb_build_array(jsonb_build_object('type','putRow','row',considered||'{"oracleId":null}')));
+  if public.deck_sync_v2_commit(req::json)->>'error' is distinct from 'identity_conflict' then raise exception 'confirmed Oracle cleared'; end if;
+  req:=jsonb_set(req,'{changes,0,row,oracleId}','"00000000-0000-4000-8000-000000000113"'::jsonb);
+  if public.deck_sync_v2_commit(req::json)->>'error' is distinct from 'identity_conflict' then raise exception 'same-name Oracle replaced'; end if;
+  -- Reject decimal and exponent spellings even when numerically integral.
+  req:=jsonb_set(req,'{changes,0,row}',considered);
+  if public.deck_sync_v2_commit(replace(req::text,'"count": 1','"count": 1.0')::json)->>'error' is distinct from 'invalid'
+     or public.deck_sync_v2_commit(replace(req::text,'"owned": 1','"owned": 1.0')::json)->>'error' is distinct from 'invalid'
+     or public.deck_sync_v2_commit(replace(req::text,'"count": 1','"count": 1e0')::json)->>'error' is distinct from 'invalid'
+  then raise exception 'noncanonical integer accepted'; end if;
+  -- Without prior printing evidence, a name alone cannot prove identity.
+  req:=jsonb_set(req,'{changes,0,row}',second_row||'{"oracleId":"00000000-0000-4000-8000-000000000114"}');
+  if public.deck_sync_v2_commit(req::json)->>'error' is distinct from 'identity_conflict' then raise exception 'unproven Oracle adopted'; end if;
+  req:=jsonb_set(req,'{changes,0,row}',first_row||'{"printingId":"00000000-0000-4000-8000-000000000116"}');
+  if public.deck_sync_v2_commit(req::json)->>'error' is distinct from 'identity_conflict' then raise exception 'unconfirmed printing replaced'; end if;
+  req:=jsonb_set(req,'{changes,0,row}',first_row||'{"printingId":null,"printingRef":null}');
+  if public.deck_sync_v2_commit(req::json)->>'error' is distinct from 'identity_conflict' then raise exception 'printing evidence cleared'; end if;
   promoted:=considered||'{"board":"Main"}';
   req:=context||jsonb_build_object('opId','00000000-0000-4000-8000-000000000202','deckId',deck,'expectedRevision','1',
-     'changes',jsonb_build_array(jsonb_build_object('type','putRow','row',promoted)));
+     'changes',jsonb_build_array(jsonb_build_object('type','putRow','row',promoted),
+       jsonb_build_object('type','putRow','row',first_row||'{"oracleId":"00000000-0000-4000-8000-000000000114"}')));
   if public.deck_sync_v2_commit(req::json)->>'revision' is distinct from '2' then raise exception 'promotion failed'; end if;
   reply:=public.deck_sync_v2_pull((context||'{"cursor":"1","limit":1}')::json);
   if reply->'changes'->0->'deck'->'rows'->2 is distinct from promoted or reply->'changes'->0->'rowTombstones' is distinct from '[]'::jsonb
+     or reply->'changes'->0->'deck'->'rows'->0 is distinct from (first_row||'{"oracleId":"00000000-0000-4000-8000-000000000114"}'::jsonb)
   then raise exception 'promotion rewrote row identity'; end if;
   if public.deck_sync_v2_commit((req||'{"opId":"00000000-0000-4000-8000-000000000209"}')::json)->>'error' is distinct from 'revision_conflict'
   then raise exception 'stale CAS accepted'; end if;

@@ -73,6 +73,10 @@ begin
     for part in select value from json_each(input) loop
       if not miau_deck_sync_private.unique_json(part,depth+1) then return false; end if;
     end loop;
+  elsif json_typeof(input)='number' then
+    -- All numeric protocol fields are unsigned integers. Check lexical JSON
+    -- before JSONB normalizes exponent notation or receipt equality.
+    if input::text !~ '^(0|[1-9][0-9]*)$' then return false; end if;
   elsif json_typeof(input)='array' then
     for part in select value from json_array_elements(input) loop
       if not miau_deck_sync_private.unique_json(part,depth+1) then return false; end if;
@@ -131,7 +135,8 @@ begin
      or not miau_deck_sync_private.text_ok(r->>'note',4000,true)
   then raise invalid_parameter_value; end if;
   c:=(r->>'count')::numeric; o:=(r->>'owned')::numeric;
-  if c<>trunc(c) or o<>trunc(o) or c<1 or c>999 or o<0 or o>c then raise invalid_parameter_value; end if;
+  if r->>'count' !~ '^[1-9][0-9]{0,2}$' or r->>'owned' !~ '^(0|[1-9][0-9]{0,2})$'
+     or c<1 or c>999 or o<0 or o>c then raise invalid_parameter_value; end if;
   foreach k in array array['oracleId','printingId','artPrintingId'] loop
     if r->k <> 'null'::jsonb and (jsonb_typeof(r->k) is distinct from 'string' or not miau_deck_sync_private.catalog_uuid(r->>k))
     then raise invalid_parameter_value; end if;
@@ -342,9 +347,20 @@ begin
         if row_id=any(removed) then return miau_deck_sync_private.fail(409,'identity_conflict'); end if;
         if found then
           -- Replacing a card is remove+new UUID, not a silent identity rewrite.
-          if (prev->>'oracleId' is not null and r->>'oracleId' is not null and prev->>'oracleId'<>r->>'oracleId')
-             or (prev->>'name' is distinct from r->>'name' and (prev->>'oracleId' is null or prev->>'oracleId' is distinct from r->>'oracleId'))
-          then return miau_deck_sync_private.fail(409,'identity_conflict'); end if;
+          if prev->>'oracleId' is not null then
+            -- A confirmed identity must never be erased or replaced.
+            if prev->>'oracleId' is distinct from r->>'oracleId'
+            then return miau_deck_sync_private.fail(409,'identity_conflict'); end if;
+          else
+            -- Unconfirmed identities retain the exact name and every known
+            -- printing identifier. Dropping evidence would allow a later
+            -- unrelated printing to acquire the existing UUID.
+            if prev->>'name' is distinct from r->>'name'
+               or (prev->>'printingId' is not null and prev->>'printingId' is distinct from r->>'printingId')
+               or (prev->'printingRef' <> 'null'::jsonb and prev->'printingRef' is distinct from r->'printingRef')
+               or (r->>'oracleId' is not null and prev->>'printingId' is null and prev->'printingRef' = 'null'::jsonb)
+            then return miau_deck_sync_private.fail(409,'identity_conflict'); end if;
+          end if;
           rows:=jsonb_set(rows,array[idx::text],r,false);
         else
           if row_id=any(new_ids) or exists(select 1 from miau_deck_sync_private.line_ids x where x.owner=u and x.id=row_id) then return miau_deck_sync_private.fail(409,'identity_conflict'); end if;
