@@ -70,6 +70,10 @@
     {
       "source": "/callback/miau-carro",
       "destination": "/callback/miau-carro.html"
+    },
+    {
+      "source": "/callback/miau-viagens",
+      "destination": "/callback/miau-viagens.html"
     }
   ]
 }

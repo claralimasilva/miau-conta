@@ -12,6 +12,8 @@
   const treinoAndroidEnabled = false;
   const miaugicAndroidEnabled = false;
   const miauyomiClient = '';
+  const viagensClient = '';
+  const viagensReturn = 'https://miau-conta.vercel.app/callback/miau-viagens';
   const carroClient = '';
   const carroReturn = 'https://miau-conta.vercel.app/callback/miau-carro';
   const miauyomiReturn = 'app.clarals.mangaswipe.contamiau://auth/callback';
@@ -23,6 +25,7 @@
     ...(miauboxdWebClient ? [[miauboxdWebClient, ['https://miauboxd.vercel.app/']]] : []),
     ...(miauyomiClient ? [[miauyomiClient, [miauyomiReturn]]] : []),
     ...(carroClient ? [[carroClient, [carroReturn]]] : []),
+    ...(viagensClient ? [[viagensClient, [viagensReturn]]] : []),
     ...(miaugicAndroidEnabled ? [['0b32242d-e75f-4542-b510-eb990b29db16', [miaugicReturn]]] : []),
     ...(treinoWebEnabled || treinoAndroidEnabled ? [[treinoClient, [
       ...(treinoWebEnabled ? ['https://miau-treino.vercel.app/'] : []),
@@ -77,7 +80,7 @@
         ![...clients.values()].flat().includes(destination) ||
         (approvedPaths !== null && !approvedPaths.includes(destination)) ||
         target.username || target.password || target.hash) throw Error('invalid_redirect');
-    if ([miaugicReturn,carroReturn].includes(destination) &&
+    if ([miaugicReturn,carroReturn,viagensReturn].includes(destination) &&
         (result.redirect_url.split('?')[0] !== destination || result.redirect_url.includes('#'))) {
       throw Error('invalid_redirect');
     }
