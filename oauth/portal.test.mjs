@@ -12,7 +12,7 @@ import { test } from 'node:test';
 const source = readFileSync(new URL('./portal.js', import.meta.url), 'utf8');
 const origin = 'https://conta.example.test';
 
-function harness({enabled = true, grants = [], revokeError = null, listError = null, authorizationId = '', consentEnabled = false, remediosEnabled = false, webClient = '', treinoWebEnabled = false, treinoAndroidEnabled = false, miaugicAndroidEnabled = false, miauyomiClient = '', details = null, decision = null} = {}) {
+function harness({enabled = true, grants = [], revokeError = null, listError = null, authorizationId = '', consentEnabled = false, remediosEnabled = false, webClient = '', treinoWebEnabled = false, treinoAndroidEnabled = false, miaugicAndroidEnabled = false, miauyomiClient = '', carroClient = '', details = null, decision = null} = {}) {
   const elements = new Map();
   const calls = [];
   class Element {
@@ -48,7 +48,7 @@ function harness({enabled = true, grants = [], revokeError = null, listError = n
     document:{getElementById:byId,createElement:() => new Element(),querySelectorAll:() => []},
     window:{supabase:{createClient:() => ({auth})},confirm:() => true}
   };
-  vm.runInNewContext(enabled ? source.replace("const trustedOrigin = '';", "const trustedOrigin = '"+origin+"';").replace('const consentEnabled = false;', 'const consentEnabled = '+consentEnabled+';').replace('const remediosEnabled = false;', 'const remediosEnabled = '+remediosEnabled+';').replace('const treinoWebEnabled = false;', 'const treinoWebEnabled = '+treinoWebEnabled+';').replace('const treinoAndroidEnabled = false;', 'const treinoAndroidEnabled = '+treinoAndroidEnabled+';').replace('const miaugicAndroidEnabled = false;', 'const miaugicAndroidEnabled = '+miaugicAndroidEnabled+';').replace("const miauyomiClient = '';", 'const miauyomiClient = '+JSON.stringify(miauyomiClient)+';').replace("const miauboxdWebClient = '';", 'const miauboxdWebClient = '+JSON.stringify(webClient)+';') : source, context);
+  vm.runInNewContext(enabled ? source.replace("const trustedOrigin = '';", "const trustedOrigin = '"+origin+"';").replace('const consentEnabled = false;', 'const consentEnabled = '+consentEnabled+';').replace('const remediosEnabled = false;', 'const remediosEnabled = '+remediosEnabled+';').replace('const treinoWebEnabled = false;', 'const treinoWebEnabled = '+treinoWebEnabled+';').replace('const treinoAndroidEnabled = false;', 'const treinoAndroidEnabled = '+treinoAndroidEnabled+';').replace('const miaugicAndroidEnabled = false;', 'const miaugicAndroidEnabled = '+miaugicAndroidEnabled+';').replace("const miauyomiClient = '';", 'const miauyomiClient = '+JSON.stringify(miauyomiClient)+';').replace("const carroClient = '';", 'const carroClient = '+JSON.stringify(carroClient)+';').replace("const miauboxdWebClient = '';", 'const miauboxdWebClient = '+JSON.stringify(webClient)+';') : source, context);
   const settle = () => new Promise(resolve => setImmediate(resolve));
   return {byId,calls,settle};
 }
@@ -342,4 +342,19 @@ test('already-authorized Android client returns through the same Miauyomi bridge
   const h=harness({authorizationId:'test-auth',consentEnabled:true,miauyomiClient,details:{redirect_url}});
   await h.settle();
   assert.deepEqual(h.calls,['details:test-auth',origin+'/callback/miauyomi#state=synthetic&code=synthetic']);
+});
+
+test('Carro remains disabled until its own public client is configured',async()=>{
+  const id='9c000000-0000-4000-8000-000000000001';
+  const details={...pilotDetails,client:{id,name:'Miau Carro'}};
+  const target='https://miau-conta.vercel.app/callback/miau-carro?code=synthetic&state=synthetic';
+  const disabled=harness({authorizationId:'test-auth',consentEnabled:true,details});
+  await disabled.settle();
+  assert.deepEqual(disabled.calls,['details:test-auth']);
+  const enabled=harness({authorizationId:'test-auth',consentEnabled:true,carroClient:id,details,decision:{redirect_url:target}});
+  await enabled.settle(); enabled.byId('approve').listeners.click(); await enabled.settle();
+  assert.deepEqual(enabled.calls,['details:test-auth','approve:test-auth',target]);
+  const wrong=harness({authorizationId:'test-auth',consentEnabled:true,carroClient:id,details,decision:{redirect_url:'https://miau-conta.vercel.app/callback/miauboxd?code=synthetic'}});
+  await wrong.settle(); wrong.byId('approve').listeners.click(); await wrong.settle();
+  assert.deepEqual(wrong.calls,['details:test-auth','approve:test-auth']);
 });
