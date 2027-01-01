@@ -37,6 +37,14 @@ if (carroRequested && (!consentEnabled || process.env.MIAU_PORTAL_ORIGIN !== 'ht
     [...knownClients,miauyomiClient].includes(carroClient))) {
   throw new Error('Miau Carro requires approved production consent and a separate public client');
 }
+const viagensRequested = process.env.MIAU_PORTAL_VIAGENS_ANDROID_ENABLED === 'true';
+const viagensClient = (process.env.MIAU_VIAGENS_OAUTH_CLIENT_ID ?? '').toLowerCase();
+const viagensFingerprint = '35:48:D0:D1:9F:A7:E1:06:1F:EB:70:02:81:D8:D9:6D:8B:2F:C2:53:D8:FB:FA:65:A8:4D:2C:DC:F0:C2:83:4E';
+if (viagensRequested && (!consentEnabled || process.env.MIAU_PORTAL_ORIGIN !== 'https://miau-conta.vercel.app' ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(viagensClient) ||
+    [...knownClients,miauyomiClient,carroClient].includes(viagensClient))) {
+  throw new Error('Miau Viagens requires approved production consent and a separate public client');
+}
 const webRequested = process.env.MIAU_PORTAL_MIAUBOXD_WEB_ENABLED === 'true';
 const webClient = process.env.MIAU_MIAUBOXD_WEB_CLIENT_ID ?? '';
 if (webRequested && (!consentEnabled || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(webClient) || ['47128ba6-85fd-4eae-b1b3-fba54ce7138a','f590cad9-3865-4b04-bd93-b539bae0d34f','093ea7f5-4a7c-493a-9030-93d99788a374','0b32242d-e75f-4542-b510-eb990b29db16'].includes(webClient.toLowerCase()))) {
@@ -104,6 +112,10 @@ if (carroRequested) assetlinks.push({
   relation:['delegate_permission/common.handle_all_urls'],
   target:{namespace:'android_app',package_name:'br.com.miau.carro',sha256_cert_fingerprints:[carroFingerprint]},
 });
+if (viagensRequested) assetlinks.push({
+  relation:['delegate_permission/common.handle_all_urls'],
+  target:{namespace:'android_app',package_name:'br.com.miau.viagens',sha256_cert_fingerprints:[viagensFingerprint]},
+});
 await writeFile(resolve(output,'.well-known/assetlinks.json'), JSON.stringify(assetlinks,null,2)+'\n');
 await writeFile(resolve(output,'callback/miauboxd.html'), await readFile('oauth/android-return.html'));
 await writeFile(resolve(output,'callback/miau-remedios.html'), await readFile('oauth/remedios-return.html'));
@@ -112,6 +124,10 @@ if (miaugicAndroidRequested) await writeFile(resolve(output,'callback/miaugic.ht
 if (carroRequested) {
   await writeFile(resolve(output,'callback/miau-carro.html'), await readFile('oauth/carro-return.html'));
   await writeFile(resolve(output,'callback/carro-return.js'), await readFile('oauth/carro-return.js'));
+}
+if (viagensRequested) {
+  await writeFile(resolve(output,'callback/miau-viagens.html'), await readFile('oauth/viagens-return.html'));
+  await writeFile(resolve(output,'callback/viagens-return.js'), await readFile('oauth/viagens-return.js'));
 }
 if (miauyomiRequested) {
   await writeFile(resolve(output,'callback/miauyomi.html'), await readFile('oauth/miauyomi-return.html'));
@@ -137,6 +153,7 @@ await writeFile(resolve(output,'oauth/portal.js'),js.replace(marker, 'const trus
   .replace('const treinoWebEnabled = false;', 'const treinoWebEnabled = '+JSON.stringify(treinoWebRequested)+';')
   .replace('const treinoAndroidEnabled = false;', 'const treinoAndroidEnabled = '+JSON.stringify(treinoAndroidRequested)+';')
   .replace('const miaugicAndroidEnabled = false;', 'const miaugicAndroidEnabled = '+JSON.stringify(miaugicAndroidRequested)+';')
+  .replace("const viagensClient = '';", 'const viagensClient = '+JSON.stringify(viagensRequested ? viagensClient : '')+';')
   .replace("const carroClient = '';", 'const carroClient = '+JSON.stringify(carroRequested ? carroClient : '')+';')
   .replace("const miauyomiClient = '';", 'const miauyomiClient = '+JSON.stringify(miauyomiRequested ? miauyomiClient : '')+';')
   .replace("const miauboxdWebClient = '';", 'const miauboxdWebClient = '+JSON.stringify(webRequested ? webClient : '')+';'));
