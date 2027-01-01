@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'oauth/**'
+      - 'security/**'
       - 'scripts/build-portal.mjs'
       - 'scripts/verify-sdk.mjs'
       - 'vercel.json'
@@ -41,3 +42,7 @@ jobs:
         run: node scripts/verify-sdk.mjs
         env:
           MIAU_VERIFY_BUILD: 'true'
+
+      - name: Run isolated PostgreSQL OAuth regression
+        working-directory: security
+        run: npm ci --ignore-scripts --no-audit --no-fund && node isolation.test.mjs
