@@ -109,7 +109,10 @@ await writeFile(resolve(output,'callback/miauboxd.html'), await readFile('oauth/
 await writeFile(resolve(output,'callback/miau-remedios.html'), await readFile('oauth/remedios-return.html'));
 await writeFile(resolve(output,'callback/miau-treino.html'), await readFile('oauth/treino-return.html'));
 if (miaugicAndroidRequested) await writeFile(resolve(output,'callback/miaugic.html'), await readFile('oauth/miaugic-return.html'));
-if (carroRequested) await writeFile(resolve(output,'callback/miau-carro.html'), await readFile('oauth/carro-return.html'));
+if (carroRequested) {
+  await writeFile(resolve(output,'callback/miau-carro.html'), await readFile('oauth/carro-return.html'));
+  await writeFile(resolve(output,'callback/carro-return.js'), await readFile('oauth/carro-return.js'));
+}
 if (miauyomiRequested) {
   await writeFile(resolve(output,'callback/miauyomi.html'), await readFile('oauth/miauyomi-return.html'));
   await writeFile(resolve(output,'callback/miauyomi.js'), await readFile('oauth/miauyomi-return.js'));
