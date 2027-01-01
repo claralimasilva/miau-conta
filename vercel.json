@@ -66,6 +66,10 @@
     {
       "source": "/callback/miauyomi",
       "destination": "/callback/miauyomi.html"
+    },
+    {
+      "source": "/callback/miau-carro",
+      "destination": "/callback/miau-carro.html"
     }
   ]
 }

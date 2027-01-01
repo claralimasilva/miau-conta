@@ -29,6 +29,14 @@ if (miauyomiRequested && (!consentEnabled || process.env.MIAU_PORTAL_ORIGIN !== 
     !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(miauyomiClient) || knownClients.includes(miauyomiClient))) {
   throw new Error('Miauyomi requires approved production consent and a separate public client');
 }
+const carroRequested = process.env.MIAU_PORTAL_CARRO_ANDROID_ENABLED === 'true';
+const carroClient = (process.env.MIAU_CARRO_OAUTH_CLIENT_ID ?? '').toLowerCase();
+const carroFingerprint = 'ED:0B:B8:49:30:9E:95:CC:A0:DF:4C:C2:BA:F2:4A:3F:EF:55:A9:48:F3:07:FD:99:AA:4E:34:2D:ED:17:DB:A1';
+if (carroRequested && (!consentEnabled || process.env.MIAU_PORTAL_ORIGIN !== 'https://miau-conta.vercel.app' ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(carroClient) ||
+    [...knownClients,miauyomiClient].includes(carroClient))) {
+  throw new Error('Miau Carro requires approved production consent and a separate public client');
+}
 const webRequested = process.env.MIAU_PORTAL_MIAUBOXD_WEB_ENABLED === 'true';
 const webClient = process.env.MIAU_MIAUBOXD_WEB_CLIENT_ID ?? '';
 if (webRequested && (!consentEnabled || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(webClient) || ['47128ba6-85fd-4eae-b1b3-fba54ce7138a','f590cad9-3865-4b04-bd93-b539bae0d34f','093ea7f5-4a7c-493a-9030-93d99788a374','0b32242d-e75f-4542-b510-eb990b29db16'].includes(webClient.toLowerCase()))) {
@@ -92,11 +100,16 @@ if (miaugicAndroidRequested) assetlinks.push({
     sha256_cert_fingerprints: [miaugicFingerprint],
   },
 });
+if (carroRequested) assetlinks.push({
+  relation:['delegate_permission/common.handle_all_urls'],
+  target:{namespace:'android_app',package_name:'br.com.miau.carro',sha256_cert_fingerprints:[carroFingerprint]},
+});
 await writeFile(resolve(output,'.well-known/assetlinks.json'), JSON.stringify(assetlinks,null,2)+'\n');
 await writeFile(resolve(output,'callback/miauboxd.html'), await readFile('oauth/android-return.html'));
 await writeFile(resolve(output,'callback/miau-remedios.html'), await readFile('oauth/remedios-return.html'));
 await writeFile(resolve(output,'callback/miau-treino.html'), await readFile('oauth/treino-return.html'));
 if (miaugicAndroidRequested) await writeFile(resolve(output,'callback/miaugic.html'), await readFile('oauth/miaugic-return.html'));
+if (carroRequested) await writeFile(resolve(output,'callback/miau-carro.html'), await readFile('oauth/carro-return.html'));
 if (miauyomiRequested) {
   await writeFile(resolve(output,'callback/miauyomi.html'), await readFile('oauth/miauyomi-return.html'));
   await writeFile(resolve(output,'callback/miauyomi.js'), await readFile('oauth/miauyomi-return.js'));
@@ -121,6 +134,7 @@ await writeFile(resolve(output,'oauth/portal.js'),js.replace(marker, 'const trus
   .replace('const treinoWebEnabled = false;', 'const treinoWebEnabled = '+JSON.stringify(treinoWebRequested)+';')
   .replace('const treinoAndroidEnabled = false;', 'const treinoAndroidEnabled = '+JSON.stringify(treinoAndroidRequested)+';')
   .replace('const miaugicAndroidEnabled = false;', 'const miaugicAndroidEnabled = '+JSON.stringify(miaugicAndroidRequested)+';')
+  .replace("const carroClient = '';", 'const carroClient = '+JSON.stringify(carroRequested ? carroClient : '')+';')
   .replace("const miauyomiClient = '';", 'const miauyomiClient = '+JSON.stringify(miauyomiRequested ? miauyomiClient : '')+';')
   .replace("const miauboxdWebClient = '';", 'const miauboxdWebClient = '+JSON.stringify(webRequested ? webClient : '')+';'));
 if (sdk) await writeFile(resolve(output,'oauth/supabase.js'),sdk);
